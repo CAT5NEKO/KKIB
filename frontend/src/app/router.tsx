@@ -11,6 +11,7 @@ import { AppShell } from "./AppShell";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
+import { SignupPage } from "./pages/SignupPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 const rootRoute = createRootRoute({
@@ -21,6 +22,12 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   component: LoginPage,
+});
+
+const signupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/signup",
+  component: SignupPage,
 });
 
 const appLayoutRoute = createRoute({
@@ -56,6 +63,7 @@ const settingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  signupRoute,
   appLayoutRoute.addChildren([dashboardRoute, calendarRoute, settingsRoute]),
 ]);
 

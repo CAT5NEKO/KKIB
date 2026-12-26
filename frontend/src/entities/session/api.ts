@@ -30,3 +30,26 @@ export async function logout(): Promise<void> {
   await apiFetch<void>("/api/auth/logout", { method: "POST" });
   await clearDeviceKey();
 }
+
+export async function signupStart(
+  inviteCode: string,
+  email: string,
+  password: string,
+): Promise<ChallengeResponse> {
+  return apiFetch<ChallengeResponse>("/api/auth/signup/start", {
+    method: "POST",
+    authenticated: false,
+    body: { invite_code: inviteCode, email, password },
+  });
+}
+
+export async function signupVerify(
+  challengeId: string,
+  otp: string,
+): Promise<{ user: User; recovery_codes: string[] }> {
+  return apiFetch("/api/auth/signup/verify", {
+    method: "POST",
+    authenticated: false,
+    body: { challenge_id: challengeId, otp },
+  });
+}

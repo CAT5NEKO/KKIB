@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { loginStart, loginVerify } from "../../entities/session/api";
 import styles from "./Pages.module.css";
 
@@ -69,6 +69,7 @@ export function LoginPage() {
           <button type="submit" className={styles.primaryButton} disabled={pending}>
             続ける
           </button>
+          <Link to="/signup">招待コードをお持ちの方はこちら</Link>
         </form>
       ) : (
         <form className={styles.form} onSubmit={handleOtp}>
