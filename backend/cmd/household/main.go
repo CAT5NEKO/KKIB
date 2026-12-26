@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -14,6 +15,7 @@ import (
 	postgresadapter "kkib/backend/internal/adapter/postgres"
 	authapp "kkib/backend/internal/application/auth"
 	"kkib/backend/internal/config"
+	"kkib/backend/internal/domain/auth"
 	"kkib/backend/internal/domain/shared"
 	"kkib/backend/internal/platform/clock"
 	"kkib/backend/internal/platform/codes"
@@ -34,6 +36,12 @@ func main() {
 			os.Exit(2)
 		}
 		runAdminCreate(os.Args[3:])
+	case "invite":
+		if len(os.Args) < 3 || os.Args[2] != "create" {
+			fmt.Fprintln(os.Stderr, "usage: household invite create --created-by id [--email address] [--days 7] [--role user]")
+			os.Exit(2)
+		}
+		runInviteCreate(os.Args[3:])
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command")
 		os.Exit(2)
@@ -118,6 +126,56 @@ func runAdminCreate(args []string) {
 	for _, code := range recoveryCodes {
 		fmt.Println(code)
 	}
+}
+
+func runInviteCreate(args []string) {
+	flags := flag.NewFlagSet("invite create", flag.ExitOnError)
+	email := flags.String("email", "", "invite email")
+	days := flags.Int("days", 7, "expiry days")
+	role := flags.String("role", "user", "role")
+	createdBy := flags.String("created-by", "", "creator user id")
+	_ = flags.Parse(args)
+	if strings.TrimSpace(*createdBy) == "" {
+		fmt.Fprintln(os.Stderr, "--created-by is required")
+		os.Exit(1)
+	}
+	if *days <= 0 {
+		fmt.Fprintln(os.Stderr, "--days must be positive")
+		os.Exit(1)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	service := authapp.NewService(
+		store,
+		password.New(),
+		codes.NewHasher([]byte(cfg.AuthPepper)),
+		nil,
+		clock.System{},
+		codes.Generator{},
+		cryptoadapter.ProofVerifier{},
+		cfg.PublicOrigin,
+	)
+	var emailPtr *string
+	if trimmed := strings.TrimSpace(*email); trimmed != "" {
+		emailPtr = &trimmed
+	}
+	code, invite, err := service.CreateInvite(ctx, *createdBy, emailPtr, auth.Role(*role), time.Now().UTC().Add(time.Duration(*days)*24*time.Hour))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Printf("invite code: %s\n", code)
+	fmt.Printf("expires at: %s\n", invite.ExpiresAt.Format(time.RFC3339))
 }
 
 func readPassword(prompt string) (string, error) {
