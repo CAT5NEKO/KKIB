@@ -132,10 +132,10 @@ func (s *Service) SignupVerify(ctx context.Context, challengeID string, otp stri
 	if err != nil {
 		return SignupResult{}, err
 	}
+	if err := s.reserveOTPAttempt(ctx, challenge.ID, otpRecord.ID); err != nil {
+		return SignupResult{}, err
+	}
 	if !s.codes.Equal(otpRecord.CodeHash, otp) {
-		if _, err := s.store.IncrementOTPAttempts(ctx, challenge.ID, otpRecord.ID, now); err != nil {
-			return SignupResult{}, err
-		}
 		return SignupResult{}, ErrInvalidOTP
 	}
 	if challenge.InviteID == nil {
@@ -250,10 +250,10 @@ func (s *Service) LoginVerify(ctx context.Context, challengeID string, otp strin
 	if err != nil {
 		return LoginResult{}, err
 	}
+	if err := s.reserveOTPAttempt(ctx, challenge.ID, otpRecord.ID); err != nil {
+		return LoginResult{}, err
+	}
 	if !s.codes.Equal(otpRecord.CodeHash, otp) {
-		if _, err := s.store.IncrementOTPAttempts(ctx, challenge.ID, otpRecord.ID, now); err != nil {
-			return LoginResult{}, err
-		}
 		return LoginResult{}, ErrInvalidOTP
 	}
 	if challenge.UserID == nil || len(challenge.PublicKeyJWK) == 0 || challenge.KeyThumbprint == nil {
@@ -340,10 +340,10 @@ func (s *Service) PasswordResetComplete(ctx context.Context, challengeID string,
 	if challenge.UserID == nil {
 		return ErrInvalidChallenge
 	}
+	if err := s.reserveOTPAttempt(ctx, challenge.ID, otpRecord.ID); err != nil {
+		return err
+	}
 	if !s.codes.Equal(otpRecord.CodeHash, otp) {
-		if _, err := s.store.IncrementOTPAttempts(ctx, challenge.ID, otpRecord.ID, now); err != nil {
-			return err
-		}
 		return ErrInvalidOTP
 	}
 	normalizedCode := normalizeCode(recoveryCode)
@@ -501,10 +501,10 @@ func (s *Service) StepUpVerify(ctx context.Context, sessionID string, challengeI
 	if challenge.SessionID == nil || *challenge.SessionID != sessionID {
 		return time.Time{}, ErrInvalidChallenge
 	}
+	if err := s.reserveOTPAttempt(ctx, challenge.ID, otpRecord.ID); err != nil {
+		return time.Time{}, err
+	}
 	if !s.codes.Equal(otpRecord.CodeHash, otp) {
-		if _, err := s.store.IncrementOTPAttempts(ctx, challenge.ID, otpRecord.ID, now); err != nil {
-			return time.Time{}, err
-		}
 		return time.Time{}, ErrInvalidOTP
 	}
 	elevatedTo := now.Add(auth.StepUpDuration)
@@ -714,6 +714,14 @@ func (s *Service) clearLoginAttempts(email string) {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
 	delete(s.loginFailures, email)
+}
+
+func (s *Service) reserveOTPAttempt(ctx context.Context, challengeID string, otpID string) error {
+	err := s.store.ReserveOTPAttempt(ctx, challengeID, otpID, auth.OTPMaxAttempts)
+	if errors.Is(err, shared.ErrConflict) {
+		return ErrInvalidChallenge
+	}
+	return err
 }
 
 func (s *Service) ensureOTPAllowed(ctx context.Context, email string, purpose auth.OTPPurpose, now time.Time) error {

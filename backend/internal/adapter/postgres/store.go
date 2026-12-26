@@ -535,28 +535,33 @@ LIMIT 1`, pgx.NamedArgs{"challenge_id": challengeID}).Scan(
 	return otp, nil
 }
 
-func (s *Store) IncrementOTPAttempts(ctx context.Context, challengeID string, otpID string, now time.Time) (int, error) {
+func (s *Store) ReserveOTPAttempt(ctx context.Context, challengeID string, otpID string, maxAttempts int) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var attempts int
-	if err := tx.QueryRow(ctx, `
-UPDATE email_otps SET attempts = attempts + 1
-WHERE id = CAST(@id AS uuid)
-RETURNING attempts`, pgx.NamedArgs{"id": otpID}).Scan(&attempts); err != nil {
-		return 0, mapStoreError(err)
-	}
-	if _, err := tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 UPDATE auth_challenges SET attempts = attempts + 1
-WHERE id = CAST(@id AS uuid)`, pgx.NamedArgs{"id": challengeID}); err != nil {
-		return 0, mapStoreError(err)
+WHERE id = CAST(@id AS uuid) AND consumed_at IS NULL AND attempts < @max_attempts`,
+		pgx.NamedArgs{"id": challengeID, "max_attempts": maxAttempts})
+	if err != nil {
+		return mapStoreError(err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
+	if tag.RowsAffected() != 1 {
+		return shared.ErrConflict
 	}
-	return attempts, nil
+	tag, err = tx.Exec(ctx, `
+UPDATE email_otps SET attempts = attempts + 1
+WHERE id = CAST(@id AS uuid) AND consumed_at IS NULL AND attempts < @max_attempts`,
+		pgx.NamedArgs{"id": otpID, "max_attempts": maxAttempts})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return shared.ErrConflict
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) CompleteLogin(ctx context.Context, params authapp.CompleteLoginParams) (auth.Session, error) {

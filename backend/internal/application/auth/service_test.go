@@ -207,14 +207,20 @@ func (s *fakeStore) GetEmailOTPByChallengeID(_ context.Context, challengeID stri
 	return s.otps[id], nil
 }
 
-func (s *fakeStore) IncrementOTPAttempts(_ context.Context, challengeID string, otpID string, _ time.Time) (int, error) {
-	otp := s.otps[otpID]
-	otp.Attempts++
-	s.otps[otpID] = otp
-	challenge := s.challenges[challengeID]
+func (s *fakeStore) ReserveOTPAttempt(_ context.Context, challengeID string, otpID string, maxAttempts int) error {
+	challenge, ok := s.challenges[challengeID]
+	if !ok || challenge.ConsumedAt != nil || challenge.Attempts >= maxAttempts {
+		return shared.ErrConflict
+	}
+	otp, ok := s.otps[otpID]
+	if !ok || otp.ConsumedAt != nil || otp.Attempts >= maxAttempts {
+		return shared.ErrConflict
+	}
 	challenge.Attempts++
+	otp.Attempts++
 	s.challenges[challengeID] = challenge
-	return otp.Attempts, nil
+	s.otps[otpID] = otp
+	return nil
 }
 
 func (s *fakeStore) CompleteLogin(_ context.Context, params CompleteLoginParams) (auth.Session, error) {
@@ -531,6 +537,29 @@ func TestSignupAndLoginFlow(t *testing.T) {
 	}
 	if _, err := env.service.Authenticate(ctx, sessionResult.SessionID, signTestProof(t, key, "GET", "https://other.example.com/api/entries", env.clock.now, "jti-2"), "GET", "https://app.example.com/api/entries"); !errors.Is(err, shared.ErrUnauthenticated) {
 		t.Fatalf("wrong htu error = %v", err)
+	}
+}
+
+func TestOTPAttemptsAreLimitedEvenWithCorrectCodeAfterFailures(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	admin, _, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	_, jwk := generateTestKey(t)
+	login, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart() error = %v", err)
+	}
+	otp := env.mailer.last().code
+	for i := 0; i < auth.OTPMaxAttempts; i++ {
+		if _, err := env.service.LoginVerify(ctx, login.ChallengeID, "000000", "agent", "ip"); !errors.Is(err, ErrInvalidOTP) {
+			t.Fatalf("wrong OTP attempt %d error = %v, want ErrInvalidOTP", i+1, err)
+		}
+	}
+	if _, err := env.service.LoginVerify(ctx, login.ChallengeID, otp, "agent", "ip"); !errors.Is(err, ErrInvalidChallenge) {
+		t.Fatalf("attempts exceeded error = %v, want ErrInvalidChallenge", err)
 	}
 }
 

@@ -96,7 +96,7 @@ type Store interface {
 	CreateEmailOTP(ctx context.Context, otp auth.EmailOTP) error
 	ReplaceChallengeOTP(ctx context.Context, challengeID string, otp auth.EmailOTP, expiresAt time.Time, now time.Time) error
 	GetEmailOTPByChallengeID(ctx context.Context, challengeID string) (auth.EmailOTP, error)
-	IncrementOTPAttempts(ctx context.Context, challengeID string, otpID string, now time.Time) (int, error)
+	ReserveOTPAttempt(ctx context.Context, challengeID string, otpID string, maxAttempts int) error
 	CompleteLogin(ctx context.Context, params CompleteLoginParams) (auth.Session, error)
 	CompleteStepUp(ctx context.Context, params CompleteStepUpParams) error
 	CompletePasswordReset(ctx context.Context, params CompletePasswordResetParams) error
