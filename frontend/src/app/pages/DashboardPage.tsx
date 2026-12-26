@@ -39,6 +39,26 @@ function formatTrendLabel(label: string, granularity: "month" | "year") {
   return `${label}年`;
 }
 
+type CategoryTotal = DashboardData["categories"][number];
+
+function buildDonutSegments(items: CategoryTotal[]) {
+  const total = items.reduce((sum, item) => sum + Math.max(0, item.total_included), 0);
+  let offset = 0;
+  const segments = items
+    .filter((item) => item.total_included > 0)
+    .map((item) => {
+      const fraction = total > 0 ? item.total_included / total : 0;
+      const segment = {
+        ...item,
+        dashLength: fraction * donutCircumference,
+        dashOffset: -offset * donutCircumference,
+      };
+      offset += fraction;
+      return segment;
+    });
+  return { total, segments };
+}
+
 function getTodayLabel() {
   return new Intl.DateTimeFormat("ja-JP", {
     year: "numeric",
@@ -78,23 +98,9 @@ export function DashboardPage() {
   const trendPoints = trend?.points ?? [];
   const maxTrend = Math.max(1, ...trendPoints.map((point) => Math.abs(point.total_included)));
   const categoryTotals = dashboard?.categories ?? [];
-  const categorySum = categoryTotals.reduce(
-    (sum, item) => sum + Math.max(0, item.total_included),
-    0,
-  );
-  let donutOffset = 0;
-  const donutSegments = categoryTotals
-    .filter((item) => item.total_included > 0)
-    .map((item) => {
-      const fraction = categorySum > 0 ? item.total_included / categorySum : 0;
-      const segment = {
-        ...item,
-        dashLength: fraction * donutCircumference,
-        dashOffset: -donutOffset * donutCircumference,
-      };
-      donutOffset += fraction;
-      return segment;
-    });
+  const donut = buildDonutSegments(categoryTotals);
+  const categorySum = donut.total;
+  const donutSegments = donut.segments;
 
   return (
     <section className={styles.page}>
