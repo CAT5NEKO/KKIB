@@ -49,6 +49,57 @@ func TestHealthRejectsPost(t *testing.T) {
 	}
 }
 
+func TestCrawlersAndArchiversAreRejected(t *testing.T) {
+	userAgents := []string{
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+		"ia_archiver",
+		"Mozilla/5.0 (compatible; archive.org_bot +http://archive.org/details/archive.org_bot)",
+		"CCBot/2.0",
+		"GPTBot/1.0",
+		"HTTrack 3.0",
+	}
+	for _, userAgent := range userAgents {
+		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+		req.Header.Set("User-Agent", userAgent)
+		rec := httptest.NewRecorder()
+		newTestServer().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("UA %q status = %d, want 403", userAgent, rec.Code)
+		}
+		if header := rec.Header().Get("X-Robots-Tag"); !strings.Contains(header, "noindex") || !strings.Contains(header, "noarchive") {
+			t.Fatalf("UA %q X-Robots-Tag = %q", userAgent, header)
+		}
+	}
+}
+
+func TestCrawlersAreRejectedButBrowserAndHealthClientAreAllowed(t *testing.T) {
+	for _, userAgent := range []string{
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+		"Wget/1.21.4",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+		req.Header.Set("User-Agent", userAgent)
+		rec := httptest.NewRecorder()
+		newTestServer().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("UA %q status = %d, want 200", userAgent, rec.Code)
+		}
+	}
+}
+
+func TestRobotsTxtDisallowsAllAndIsReadableByCrawlers(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
+	req.Header.Set("User-Agent", "Googlebot/2.1")
+	rec := httptest.NewRecorder()
+	newTestServer().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Disallow: /") {
+		t.Fatalf("robots.txt body = %q", rec.Body.String())
+	}
+}
+
 func TestDecodeStrictJSONRejectsUnknownField(t *testing.T) {
 	type payload struct {
 		Title string `json:"title"`

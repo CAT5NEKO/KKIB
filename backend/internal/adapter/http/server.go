@@ -24,6 +24,7 @@ func New(cfg config.Config, logger *slog.Logger, authService AuthService, ledger
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /robots.txt", s.handleRobotsTxt)
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("POST /api/auth/signup/start", s.requireOrigin(s.handleSignupStart))
 	mux.HandleFunc("POST /api/auth/signup/verify", s.requireOrigin(s.handleSignupVerify))
@@ -62,11 +63,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/invites", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminCreateInvite))))
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminRevokeInvite))))
 	mux.HandleFunc("GET /api/admin/audit-logs", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminAuditLogs))))
-	return withSecurityHeaders(mux)
+	return withSecurityHeaders(s.rejectCrawlers(mux))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleRobotsTxt(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(robotsPolicy))
 }
 
 func NewHTTPServer(cfg config.Config, handler http.Handler) *http.Server {
@@ -85,6 +92,7 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate")
 		next.ServeHTTP(w, r)
 	})
 }
