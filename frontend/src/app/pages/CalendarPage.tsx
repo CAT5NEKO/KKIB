@@ -10,6 +10,9 @@ import { currentMonth, formatYen, monthRange, shiftMonth } from "../../shared/li
 import styles from "./Pages.module.css";
 
 const weekDays = ["日", "月", "火", "水", "木", "金", "土"];
+const minCalendarYear = 1970;
+const maxFutureYears = 5;
+const monthNumbers = Array.from({ length: 12 }, (_, index) => index + 1);
 
 function todayIso(): string {
   const now = new Date();
@@ -51,6 +54,7 @@ function buildCells(month: string) {
 export function CalendarPage() {
   const [initial] = useState(getInitialSelection);
   const [month, setMonth] = useState(initial.month);
+  const currentYear = Number(initial.month.split("-")[0]);
   const [selectedDate, setSelectedDate] = useState(initial.date);
   const [formOpen, setFormOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
@@ -82,8 +86,7 @@ export function CalendarPage() {
     .filter((item) => !item.effective_excluded)
     .reduce((sum, item) => sum + item.amount, 0);
 
-  function moveMonth(delta: number) {
-    const nextMonth = shiftMonth(month, delta);
+  function selectMonth(nextMonth: string) {
     setMonth(nextMonth);
     if (nextMonth === currentMonth()) {
       setSelectedDate(todayIso());
@@ -92,10 +95,31 @@ export function CalendarPage() {
     }
   }
 
+  function moveMonth(delta: number) {
+    selectMonth(shiftMonth(month, delta));
+  }
+
   function goToday() {
     const selection = getInitialSelection();
     setMonth(selection.month);
     setSelectedDate(selection.date);
+  }
+
+  const selectedYear = Number(month.split("-")[0]);
+  const selectedMonth = Number(month.split("-")[1]);
+  const startYear = Math.min(minCalendarYear, selectedYear);
+  const endYear = Math.max(currentYear + maxFutureYears, selectedYear);
+  const yearOptions: number[] = [];
+  for (let value = startYear; value <= endYear; value += 1) {
+    yearOptions.push(value);
+  }
+
+  function changeYear(nextYear: number) {
+    selectMonth(`${nextYear}-${String(selectedMonth).padStart(2, "0")}`);
+  }
+
+  function changeMonthNumber(nextMonthNumber: number) {
+    selectMonth(`${selectedYear}-${String(nextMonthNumber).padStart(2, "0")}`);
   }
 
   return (
@@ -111,6 +135,30 @@ export function CalendarPage() {
           >
             <IconChevronLeft size={20} aria-hidden="true" />
           </button>
+          <select
+            className={styles.calendarSelect}
+            aria-label="表示年"
+            value={selectedYear}
+            onChange={(event) => changeYear(Number(event.target.value))}
+          >
+            {yearOptions.map((year) => (
+              <option key={year} value={year}>
+                {year}年
+              </option>
+            ))}
+          </select>
+          <select
+            className={styles.calendarSelect}
+            aria-label="表示月"
+            value={selectedMonth}
+            onChange={(event) => changeMonthNumber(Number(event.target.value))}
+          >
+            {monthNumbers.map((monthNumber) => (
+              <option key={monthNumber} value={monthNumber}>
+                {monthNumber}月
+              </option>
+            ))}
+          </select>
           <button type="button" className={styles.secondaryButton} onClick={goToday}>
             今日
           </button>
