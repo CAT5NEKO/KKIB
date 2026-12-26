@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createEntry, deleteEntry, updateEntry } from "../../../entities/entry/api";
+import { listPresets } from "../../../entities/preset/api";
 import type { Category, Entry } from "../../../shared/api/types";
 import { parseEntryAmount } from "../amount";
 import { EntryFormPresenter } from "../presenter/EntryFormPresenter";
@@ -22,6 +23,8 @@ function todayString(): string {
 
 export function EntryFormContainer({ categories, onClose, initialDate, entryToEdit }: Props) {
   const queryClient = useQueryClient();
+  const presetsQuery = useQuery({ queryKey: ["presets"], queryFn: listPresets });
+  const presets = (presetsQuery.data ?? []).filter((item) => item.archived_at === null);
   const isEditing = entryToEdit !== undefined;
   const [title, setTitle] = useState(entryToEdit?.title ?? "");
   const [amount, setAmount] = useState(
@@ -32,6 +35,7 @@ export function EntryFormContainer({ categories, onClose, initialDate, entryToEd
   const [spentOn, setSpentOn] = useState(entryToEdit?.spent_on ?? initialDate ?? todayString);
   const [memo, setMemo] = useState(entryToEdit?.memo ?? "");
   const [isExcluded, setIsExcluded] = useState(entryToEdit?.is_excluded ?? false);
+  const [presetId, setPresetId] = useState("");
   const [error, setError] = useState("");
   const saveMutation = useMutation({
     mutationFn: async (input: {
@@ -75,6 +79,26 @@ export function EntryFormContainer({ categories, onClose, initialDate, entryToEd
     },
   });
 
+  function handlePresetSelect(nextPresetId: string) {
+    setPresetId(nextPresetId);
+    const preset = presets.find((item) => item.id === nextPresetId);
+    if (!preset) {
+      return;
+    }
+    setTitle(preset.title);
+    if (
+      preset.default_category_id &&
+      categories.some((item) => item.id === preset.default_category_id)
+    ) {
+      setCategoryId(preset.default_category_id);
+    }
+    if (preset.default_amount !== null) {
+      setAmount(String(Math.abs(preset.default_amount)));
+      setIsRefund(preset.default_amount < 0);
+    }
+    setIsExcluded(preset.default_is_excluded);
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -107,6 +131,9 @@ export function EntryFormContainer({ categories, onClose, initialDate, entryToEd
     <EntryFormPresenter
       dialogTitle={isEditing ? "編集" : "新規追加"}
       categories={categories}
+      presets={presets}
+      presetId={presetId}
+      onPresetSelect={handlePresetSelect}
       title={title}
       amount={amount}
       isRefund={isRefund}

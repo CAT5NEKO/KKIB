@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
-import type { Category } from "../../../shared/api/types";
+import type { Category, Preset } from "../../../shared/api/types";
 import { MAX_MEMO_LENGTH, MAX_TITLE_LENGTH } from "../../../shared/config/limits";
 import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import styles from "./EntryForm.module.css";
@@ -8,6 +8,9 @@ import styles from "./EntryForm.module.css";
 type Props = {
   dialogTitle: string;
   categories: Category[];
+  presets: Preset[];
+  presetId: string;
+  onPresetSelect: (presetId: string) => void;
   title: string;
   amount: string;
   isRefund: boolean;
@@ -37,6 +40,22 @@ export function EntryFormPresenter(props: Props) {
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={props.dialogTitle}>
         <h2 className={styles.title}>{props.dialogTitle}</h2>
         <form className={styles.form} onSubmit={props.onSubmit}>
+          {props.presets.length > 0 ? (
+            <div className={styles.field}>
+              <select
+                aria-label="プリセット"
+                value={props.presetId}
+                onChange={(event) => props.onPresetSelect(event.target.value)}
+              >
+                <option value="">プリセットを選択</option>
+                {props.presets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <label className={styles.field}>
             <span>タイトル</span>
             <input
