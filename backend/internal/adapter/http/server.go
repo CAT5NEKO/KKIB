@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	maxJSONBodyBytes       = 64 * 1024
-	maxHeaderBytes         = 64 * 1024
+	maxJSONBodyBytes        = 64 * 1024
+	maxHeaderBytes          = 64 * 1024
 	serverReadHeaderTimeout = 5 * time.Second
 	serverReadTimeout       = 15 * time.Second
 	serverWriteTimeout      = 15 * time.Second

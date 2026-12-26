@@ -704,6 +704,35 @@ func TestResendOTPRejectsInvalidChallengeAndRateLimit(t *testing.T) {
 	}
 }
 
+func TestLoginFailuresAreRateLimitedWithoutUserEnumeration(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	if _, _, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123"); err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	_, jwk := generateTestKey(t)
+	for i := 0; i < loginFailureLimit; i++ {
+		if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "admin@example.com", Password: "wrong password 123", PublicKeyJWK: jwk}); err != nil {
+			t.Fatalf("wrong password attempt %d error = %v", i+1, err)
+		}
+	}
+	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk}); !errors.Is(err, ErrOTPRateLimited) {
+		t.Fatalf("blocked login error = %v, want ErrOTPRateLimited", err)
+	}
+	for i := 0; i < loginFailureLimit; i++ {
+		if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "unknown@example.com", Password: "wrong password 123", PublicKeyJWK: jwk}); err != nil {
+			t.Fatalf("unknown email attempt %d error = %v", i+1, err)
+		}
+	}
+	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "unknown@example.com", Password: "wrong password 123", PublicKeyJWK: jwk}); !errors.Is(err, ErrOTPRateLimited) {
+		t.Fatalf("unknown email block error = %v, want ErrOTPRateLimited", err)
+	}
+	env.clock.now = env.clock.now.Add(loginFailureWindow + time.Second)
+	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk}); err != nil {
+		t.Fatalf("login after window error = %v", err)
+	}
+}
+
 func TestLoginStartRateLimited(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()

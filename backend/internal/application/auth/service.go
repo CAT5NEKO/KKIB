@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"kkib/backend/internal/domain/auth"
@@ -21,32 +22,38 @@ const (
 )
 
 const (
-	otpCooldownWindow = time.Minute
-	otpWindow         = 10 * time.Minute
-	otpWindowLimit    = 5
+	otpCooldownWindow   = time.Minute
+	otpWindow           = 10 * time.Minute
+	otpWindowLimit      = 5
+	loginFailureWindow  = 10 * time.Minute
+	loginFailureLimit   = 5
+	loginFailureMaxKeys = 10000
 )
 
 type Service struct {
-	store     Store
-	passwords PasswordHasher
-	codes     CodeHasher
-	mailer    Mailer
-	clock     Clock
-	tokens    TokenGenerator
-	proofs    ProofVerifier
-	publicURL string
+	store         Store
+	passwords     PasswordHasher
+	codes         CodeHasher
+	mailer        Mailer
+	clock         Clock
+	tokens        TokenGenerator
+	proofs        ProofVerifier
+	publicURL     string
+	loginMu       sync.Mutex
+	loginFailures map[string][]time.Time
 }
 
 func NewService(store Store, passwords PasswordHasher, codes CodeHasher, mailer Mailer, clock Clock, tokens TokenGenerator, proofs ProofVerifier, publicURL string) *Service {
 	return &Service{
-		store:     store,
-		passwords: passwords,
-		codes:     codes,
-		mailer:    mailer,
-		clock:     clock,
-		tokens:    tokens,
-		proofs:    proofs,
-		publicURL: strings.TrimRight(publicURL, "/"),
+		store:         store,
+		passwords:     passwords,
+		codes:         codes,
+		mailer:        mailer,
+		clock:         clock,
+		tokens:        tokens,
+		proofs:        proofs,
+		publicURL:     strings.TrimRight(publicURL, "/"),
+		loginFailures: map[string][]time.Time{},
 	}
 }
 
@@ -188,6 +195,9 @@ func (s *Service) LoginStart(ctx context.Context, input LoginStartInput) (Challe
 		return ChallengeResponse{}, ErrInvalidCredentials
 	}
 	now := s.clock.Now()
+	if !s.reserveLoginAttempt(email, now) {
+		return ChallengeResponse{}, ErrOTPRateLimited
+	}
 	user, err := s.store.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
@@ -202,6 +212,7 @@ func (s *Service) LoginStart(ctx context.Context, input LoginStartInput) (Challe
 	if err != nil || !ok {
 		return challengeResponse(id.NewUUID()), nil
 	}
+	s.clearLoginAttempts(email)
 	thumbprint, err := s.proofs.Thumbprint(input.PublicKeyJWK)
 	if err != nil {
 		return ChallengeResponse{}, &shared.ValidationError{Field: "public_key_jwk", Rule: "invalid"}
@@ -672,6 +683,37 @@ func (s *Service) CreateInitialAdmin(ctx context.Context, emailInput string, pas
 		return auth.User{}, nil, err
 	}
 	return created, recoveryCodes, nil
+}
+
+func (s *Service) reserveLoginAttempt(email string, now time.Time) bool {
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	if s.loginFailures == nil {
+		s.loginFailures = map[string][]time.Time{}
+	}
+	cutoff := now.Add(-loginFailureWindow)
+	attempts := s.loginFailures[email]
+	kept := attempts[:0]
+	for _, attempt := range attempts {
+		if attempt.After(cutoff) {
+			kept = append(kept, attempt)
+		}
+	}
+	if len(kept) >= loginFailureLimit {
+		s.loginFailures[email] = kept
+		return false
+	}
+	if len(kept) == 0 && len(s.loginFailures) >= loginFailureMaxKeys {
+		return false
+	}
+	s.loginFailures[email] = append(kept, now)
+	return true
+}
+
+func (s *Service) clearLoginAttempts(email string) {
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	delete(s.loginFailures, email)
 }
 
 func (s *Service) ensureOTPAllowed(ctx context.Context, email string, purpose auth.OTPPurpose, now time.Time) error {
