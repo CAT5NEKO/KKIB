@@ -1,0 +1,8 @@
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vite-plus: 1.12.0
+minimumReleaseAgeExclude:
+  - "@tanstack/query-core@5.108.10"
+  - "@tanstack/react-query@5.108.10"
+overrides:
+  vite@*: "catalog:"
