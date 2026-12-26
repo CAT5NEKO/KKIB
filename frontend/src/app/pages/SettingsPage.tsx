@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { IconBookmark, IconCategory, IconShieldLock } from "@tabler/icons-react";
 import {
   listSessions,
   logout,
@@ -62,6 +63,7 @@ export function SettingsPage() {
           className={tab === "categories" ? styles.tabActive : styles.tab}
           onClick={() => setTab("categories")}
         >
+          <IconCategory size={18} aria-hidden="true" />
           カテゴリ
         </button>
         <button
@@ -71,6 +73,7 @@ export function SettingsPage() {
           className={tab === "presets" ? styles.tabActive : styles.tab}
           onClick={() => setTab("presets")}
         >
+          <IconBookmark size={18} aria-hidden="true" />
           タイトルプリセット
         </button>
         <button
@@ -80,6 +83,7 @@ export function SettingsPage() {
           className={tab === "security" ? styles.tabActive : styles.tab}
           onClick={() => setTab("security")}
         >
+          <IconShieldLock size={18} aria-hidden="true" />
           セキュリティ
         </button>
       </div>

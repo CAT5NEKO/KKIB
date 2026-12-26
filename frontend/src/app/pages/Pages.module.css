@@ -132,9 +132,7 @@
 
 .segmented {
   display: inline-flex;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
+  gap: var(--space-1);
 }
 
 .segment,
@@ -143,15 +141,21 @@
   padding: 0 var(--space-4);
   font: inherit;
   font-size: 0.9rem;
-  color: var(--color-text-muted);
+  color: var(--color-text);
   background: var(--color-bg);
-  border: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+.segment:hover {
+  background: var(--color-surface-muted);
 }
 
 .segmentActive {
   color: #fff;
   background: var(--color-accent);
+  border-color: var(--color-accent);
   font-weight: 600;
 }
 
@@ -194,32 +198,35 @@
 }
 
 .tabs {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  gap: var(--space-2);
 }
 
 .tab,
 .tabActive {
-  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
   padding: 0 var(--space-4);
   font: inherit;
   font-size: 0.9rem;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: 1px solid transparent;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
+.tab:hover {
+  background: var(--color-surface-muted);
+}
+
 .tabActive {
-  color: var(--color-text);
-  background: var(--color-bg);
-  border-color: var(--color-border);
+  color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
   font-weight: 600;
 }
 

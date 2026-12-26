@@ -114,8 +114,11 @@
 
 .swatchSelected {
   background: var(--color-accent-soft);
-  border-color: var(--color-accent);
-  color: var(--color-accent-strong);
+  border: 2px solid var(--color-accent);
+}
+
+.swatch:hover {
+  background: var(--color-surface-muted);
 }
 
 .checkbox {

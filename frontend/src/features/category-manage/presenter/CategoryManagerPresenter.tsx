@@ -1,5 +1,4 @@
 import type { FormEvent } from "react";
-import { IconCheck } from "@tabler/icons-react";
 import type { Category } from "../../../shared/api/types";
 import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import type { CategoryDraft } from "../container/CategoryManager";
@@ -77,7 +76,6 @@ function CategoryForm({
                 onClick={() => onDraftChange({ ...draft, color: color.id })}
               >
                 <CategoryDot color={color.id} size="md" />
-                {selected ? <IconCheck size={14} aria-hidden="true" /> : null}
               </button>
             );
           })}
