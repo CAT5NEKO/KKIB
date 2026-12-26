@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IconPlus } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { apiFetch } from "../../shared/api/client";
 import type { DashboardData, TrendData } from "../../shared/api/types";
 import { listCategories } from "../../entities/category/api";
@@ -77,6 +77,7 @@ export function DashboardPage() {
   const [hoveredCategory, setHoveredCategory] = useState<{ name: string; amount: number } | null>(
     null,
   );
+  const trendViewportRef = useRef<HTMLDivElement>(null);
   const range = monthRange(month);
   const dashboardQuery = useQuery({
     queryKey: ["dashboard", month],
@@ -97,10 +98,30 @@ export function DashboardPage() {
   const activeCategories = (categoriesQuery.data ?? []).filter((item) => item.archived_at === null);
   const trendPoints = trend?.points ?? [];
   const maxTrend = Math.max(1, ...trendPoints.map((point) => Math.abs(point.total_included)));
+  const trendSlotWidth = 48;
+  const trendChartWidth = Math.max(540, trendPoints.length * trendSlotWidth + 20);
   const categoryTotals = dashboard?.categories ?? [];
   const donut = buildDonutSegments(categoryTotals);
   const categorySum = donut.total;
   const donutSegments = donut.segments;
+
+  useEffect(() => {
+    const element = trendViewportRef.current;
+    if (element) {
+      element.scrollLeft = element.scrollWidth;
+    }
+  }, [granularity, trendPoints.length]);
+
+  function scrollTrend(direction: number) {
+    const element = trendViewportRef.current;
+    if (!element) {
+      return;
+    }
+    element.scrollBy({
+      left: direction * Math.max(220, element.clientWidth * 0.8),
+      behavior: "smooth",
+    });
+  }
 
   return (
     <section className={styles.page}>
@@ -138,21 +159,41 @@ export function DashboardPage() {
         <div className={styles.panel}>
           <div className={styles.headerRow}>
             <h2 className={styles.heading}>推移</h2>
-            <div className={styles.segmented} role="group" aria-label="推移の切替">
-              <button
-                type="button"
-                className={granularity === "month" ? styles.segmentActive : styles.segment}
-                onClick={() => setGranularity("month")}
-              >
-                月次
-              </button>
-              <button
-                type="button"
-                className={granularity === "year" ? styles.segmentActive : styles.segment}
-                onClick={() => setGranularity("year")}
-              >
-                年次
-              </button>
+            <div className={styles.trendControls}>
+              <div className={styles.segmented} role="group" aria-label="推移の切替">
+                <button
+                  type="button"
+                  className={granularity === "month" ? styles.segmentActive : styles.segment}
+                  onClick={() => setGranularity("month")}
+                >
+                  月次
+                </button>
+                <button
+                  type="button"
+                  className={granularity === "year" ? styles.segmentActive : styles.segment}
+                  onClick={() => setGranularity("year")}
+                >
+                  年次
+                </button>
+              </div>
+              <div className={styles.scrollButtons}>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label="前へスクロール"
+                  onClick={() => scrollTrend(-1)}
+                >
+                  <IconChevronLeft size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label="次へスクロール"
+                  onClick={() => scrollTrend(1)}
+                >
+                  <IconChevronRight size={18} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
           <p className={styles.chartReadout} aria-live="polite">
@@ -161,51 +202,56 @@ export function DashboardPage() {
               : "棒にカーソルを合わせると金額を表示します"}
           </p>
           {trendPoints.length > 0 ? (
-            <svg
-              viewBox="0 0 400 160"
-              role="img"
-              aria-label="支出推移の棒グラフ"
-              className={styles.chart}
-            >
-              {trendPoints.map((point, index) => {
-                const slotWidth = 380 / trendPoints.length;
-                const height = (Math.abs(point.total_included) / maxTrend) * 110;
-                const barHeight = Math.max(height, 2);
-                const x = 10 + index * slotWidth + slotWidth * 0.15;
-                const barWidth = slotWidth * 0.7;
-                const active = hoveredTrend?.label === point.label;
-                return (
-                  <g key={point.label}>
-                    <rect
-                      x={x}
-                      y={130 - barHeight}
-                      width={barWidth}
-                      height={barHeight}
-                      fill={active ? "var(--color-accent-strong)" : "var(--color-accent)"}
-                      onMouseEnter={() =>
-                        setHoveredTrend({
-                          label: formatTrendLabel(point.label, granularity),
-                          amount: point.total_included,
-                        })
-                      }
-                      onMouseLeave={() => setHoveredTrend(null)}
-                    />
-                    <title>
-                      {formatTrendLabel(point.label, granularity)}:{" "}
-                      {formatYen(point.total_included)}
-                    </title>
-                    <text
-                      x={10 + index * slotWidth + slotWidth / 2}
-                      y={150}
-                      textAnchor="middle"
-                      fontSize="8.5"
-                    >
-                      {formatTrendLabel(point.label, granularity)}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+            <div className={styles.trendViewport} ref={trendViewportRef}>
+              <svg
+                width={trendChartWidth}
+                height={180}
+                viewBox={`0 0 ${trendChartWidth} 180`}
+                role="img"
+                aria-label="支出推移の棒グラフ"
+                className={styles.chart}
+              >
+                {trendPoints.map((point, index) => {
+                  const height = (Math.abs(point.total_included) / maxTrend) * 112;
+                  const barHeight = Math.max(height, 2);
+                  const slotStart = 10 + index * trendSlotWidth;
+                  const barWidth = trendSlotWidth * 0.62;
+                  const x = slotStart + (trendSlotWidth - barWidth) / 2;
+                  const active = hoveredTrend?.label === point.label;
+                  return (
+                    <g key={point.label}>
+                      <rect
+                        x={x}
+                        y={142 - barHeight}
+                        width={barWidth}
+                        height={barHeight}
+                        rx={2}
+                        fill={active ? "var(--color-accent-strong)" : "var(--color-accent)"}
+                        onMouseEnter={() =>
+                          setHoveredTrend({
+                            label: formatTrendLabel(point.label, granularity),
+                            amount: point.total_included,
+                          })
+                        }
+                        onMouseLeave={() => setHoveredTrend(null)}
+                      />
+                      <title>
+                        {formatTrendLabel(point.label, granularity)}:{" "}
+                        {formatYen(point.total_included)}
+                      </title>
+                      <text
+                        x={slotStart + trendSlotWidth / 2}
+                        y={164}
+                        textAnchor="middle"
+                        fontSize="10"
+                      >
+                        {formatTrendLabel(point.label, granularity)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
           ) : (
             <p className={styles.placeholder}>まだ記録がありません</p>
           )}
