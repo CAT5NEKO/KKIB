@@ -1,23 +1,24 @@
 import type { FormEvent } from "react";
+import { IconCheck } from "@tabler/icons-react";
 import type { Category } from "../../../shared/api/types";
 import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import type { CategoryDraft } from "../container/CategoryManager";
 import styles from "./CategoryManager.module.css";
 
 const palette = [
-  "red",
-  "orange",
-  "amber",
-  "green",
-  "teal",
-  "cyan",
-  "blue",
-  "indigo",
-  "violet",
-  "purple",
-  "pink",
-  "brown",
-  "gray",
+  { id: "red", label: "赤系" },
+  { id: "orange", label: "橙系" },
+  { id: "amber", label: "黄系" },
+  { id: "green", label: "緑系" },
+  { id: "teal", label: "青緑系" },
+  { id: "cyan", label: "水色系" },
+  { id: "blue", label: "青系" },
+  { id: "indigo", label: "藍系" },
+  { id: "violet", label: "紫系" },
+  { id: "purple", label: "赤紫系" },
+  { id: "pink", label: "桃系" },
+  { id: "brown", label: "茶系" },
+  { id: "gray", label: "灰系" },
 ];
 
 type Props = {
@@ -60,22 +61,28 @@ function CategoryForm({
           required
         />
       </label>
-      <label className={styles.field}>
+      <div className={styles.field}>
         <span>色</span>
-        <span className={styles.colorField}>
-          <CategoryDot color={draft.color} />
-          <select
-            value={draft.color}
-            onChange={(event) => onDraftChange({ ...draft, color: event.target.value })}
-          >
-            {palette.map((color) => (
-              <option key={color} value={color}>
-                {color}
-              </option>
-            ))}
-          </select>
-        </span>
-      </label>
+        <div className={styles.colorPalette} role="radiogroup" aria-label="カテゴリの色">
+          {palette.map((color) => {
+            const selected = draft.color === color.id;
+            return (
+              <button
+                key={color.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={color.label}
+                className={selected ? styles.swatchSelected : styles.swatch}
+                onClick={() => onDraftChange({ ...draft, color: color.id })}
+              >
+                <CategoryDot color={color.id} size="md" />
+                {selected ? <IconCheck size={14} aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <label className={styles.checkbox}>
         <input
           type="checkbox"

@@ -18,10 +18,11 @@ const colorClasses: Record<string, string | undefined> = {
 
 type Props = {
   color: string;
+  size?: "sm" | "md";
 };
 
-export function CategoryDot({ color }: Props) {
-  return (
-    <span className={`${styles.dot} ${colorClasses[color] ?? styles.gray}`} aria-hidden="true" />
-  );
+export function CategoryDot({ color, size = "sm" }: Props) {
+  const colorClass = colorClasses[color] ?? styles.gray ?? "";
+  const sizeClass = size === "md" ? (styles.md ?? "") : "";
+  return <span className={`${styles.dot} ${sizeClass} ${colorClass}`} aria-hidden="true" />;
 }
