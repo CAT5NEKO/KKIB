@@ -2,6 +2,8 @@ package ledgerapp
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"strings"
 	"time"
 
@@ -296,29 +298,94 @@ func (s *Service) GetEntry(ctx context.Context, userID string, entryID string) (
 	return s.store.GetEntry(ctx, userID, entryID)
 }
 
-func (s *Service) ListEntries(ctx context.Context, userID string, filter EntryFilter) ([]entry.Entry, error) {
+func (s *Service) ListEntries(ctx context.Context, userID string, filter EntryFilter) (EntryPage, error) {
 	if err := entry.ValidatePeriod(filter.From, filter.To); err != nil {
-		return nil, &shared.ValidationError{Field: "period", Rule: "invalid"}
+		return EntryPage{}, &shared.ValidationError{Field: "period", Rule: "invalid"}
 	}
 	if filter.CategoryID != "" {
 		if _, err := s.store.GetCategory(ctx, userID, filter.CategoryID); err != nil {
-			return nil, err
+			return EntryPage{}, err
 		}
 	}
 	if strings.TrimSpace(filter.Query) != "" {
 		cleanQuery, err := textnorm.CleanSingleLine(filter.Query, 100)
 		if err != nil {
-			return nil, &shared.ValidationError{Field: "q", Rule: "invalid"}
+			return EntryPage{}, &shared.ValidationError{Field: "q", Rule: "invalid"}
 		}
 		filter.Query = escapeLike(cleanQuery)
 	}
-	if filter.Limit <= 0 {
-		filter.Limit = defaultLimit
+	var cursor *EntryCursor
+	if filter.Cursor != "" {
+		decoded, err := decodeEntryCursor(filter.Cursor)
+		if err != nil {
+			return EntryPage{}, &shared.ValidationError{Field: "cursor", Rule: "invalid"}
+		}
+		cursor = decoded
 	}
-	if filter.Limit > maxListLimit {
-		filter.Limit = maxListLimit
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = defaultLimit
 	}
-	return s.store.ListEntries(ctx, userID, filter)
+	if limit > maxListLimit {
+		limit = maxListLimit
+	}
+	filter.Limit = limit + 1
+	items, err := s.store.ListEntries(ctx, userID, filter, cursor)
+	if err != nil {
+		return EntryPage{}, err
+	}
+	page := EntryPage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextCursor = encodeEntryCursor(items[limit-1])
+	}
+	return page, nil
+}
+
+func encodeEntryCursor(item entry.Entry) string {
+	raw := item.SpentOn + "|" + item.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + item.ID
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func decodeEntryCursor(value string) (*EntryCursor, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		return nil, err
+	}
+	parts := strings.Split(string(decoded), "|")
+	if len(parts) != 3 {
+		return nil, errors.New("invalid cursor")
+	}
+	spentOn, err := entry.ValidateSpentOn(parts[0])
+	if err != nil {
+		return nil, err
+	}
+	createdAt, err := time.Parse(time.RFC3339Nano, parts[1])
+	if err != nil {
+		return nil, err
+	}
+	if !validUUID(parts[2]) {
+		return nil, errors.New("invalid cursor id")
+	}
+	return &EntryCursor{SpentOn: spentOn, CreatedAt: createdAt, ID: parts[2]}, nil
+}
+
+func validUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for index, char := range value {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if char != '-' {
+				return false
+			}
+			continue
+		}
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) DeleteEntry(ctx context.Context, userID string, entryID string) error {

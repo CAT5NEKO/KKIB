@@ -4,7 +4,7 @@ import { IconChevronLeft, IconChevronRight, IconPlus } from "@tabler/icons-react
 import { apiFetch } from "../../shared/api/client";
 import type { DashboardData, TrendData } from "../../shared/api/types";
 import { listCategories } from "../../entities/category/api";
-import { listEntries } from "../../entities/entry/api";
+import { listRecentEntries } from "../../entities/entry/api";
 import { EntryFormContainer } from "../../features/entry-create/container/EntryFormContainer";
 import { CategoryDot } from "../../shared/ui/CategoryDot";
 import { currentMonth, formatYen, monthRange } from "../../shared/lib/format";
@@ -98,8 +98,8 @@ export function DashboardPage() {
     queryFn: () => listCategories(true),
   });
   const entriesQuery = useQuery({
-    queryKey: ["entries", range.from, range.to],
-    queryFn: () => listEntries(range.from, range.to),
+    queryKey: ["entries", range.from, range.to, "recent"],
+    queryFn: () => listRecentEntries(range.from, range.to, 5),
   });
   const isLoading =
     dashboardQuery.isPending ||

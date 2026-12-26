@@ -27,7 +27,7 @@ type LedgerService interface {
 
 	CreateEntry(ctx context.Context, userID string, input ledgerapp.EntryInput) (entry.Entry, error)
 	GetEntry(ctx context.Context, userID string, entryID string) (entry.Entry, error)
-	ListEntries(ctx context.Context, userID string, filter ledgerapp.EntryFilter) ([]entry.Entry, error)
+	ListEntries(ctx context.Context, userID string, filter ledgerapp.EntryFilter) (ledgerapp.EntryPage, error)
 	UpdateEntry(ctx context.Context, userID string, entryID string, patch ledgerapp.EntryPatch) (entry.Entry, error)
 	DeleteEntry(ctx context.Context, userID string, entryID string) error
 	Dashboard(ctx context.Context, userID string, month string) (stats.Dashboard, error)
@@ -222,22 +222,27 @@ func (s *Server) handleListEntries(w http.ResponseWriter, r *http.Request) {
 		limit = parsed
 	}
 	authenticated := authenticatedFromContext(r.Context())
-	items, err := s.ledger.ListEntries(r.Context(), authenticated.User.ID, ledgerapp.EntryFilter{
+	page, err := s.ledger.ListEntries(r.Context(), authenticated.User.ID, ledgerapp.EntryFilter{
 		From:       query.Get("from"),
 		To:         query.Get("to"),
 		CategoryID: query.Get("category_id"),
 		Query:      query.Get("q"),
 		Limit:      limit,
+		Cursor:     query.Get("cursor"),
 	})
 	if err != nil {
 		s.writeServiceError(w, err)
 		return
 	}
-	payload := make([]map[string]any, 0, len(items))
-	for _, item := range items {
+	payload := make([]map[string]any, 0, len(page.Items))
+	for _, item := range page.Items {
 		payload = append(payload, entryJSON(item))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": payload, "next_cursor": nil})
+	var nextCursor any
+	if page.NextCursor != "" {
+		nextCursor = page.NextCursor
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": payload, "next_cursor": nextCursor})
 }
 
 func (s *Server) handleCreateEntry(w http.ResponseWriter, r *http.Request) {

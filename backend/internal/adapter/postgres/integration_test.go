@@ -319,15 +319,35 @@ func TestLedgerFlowWithPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListEntries: %v", err)
 	}
-	if len(listed) != 1 || listed[0].ID != entryOne.ID {
+	if len(listed.Items) != 1 || listed.Items[0].ID != entryOne.ID {
 		t.Fatalf("listed = %+v", listed)
 	}
 	listed, err = ledger.ListEntries(ctx, admin.ID, ledgerapp.EntryFilter{From: "2026-12-01", To: "2026-12-31", Query: "%"})
 	if err != nil {
 		t.Fatalf("ListEntries wildcard: %v", err)
 	}
-	if len(listed) != 0 {
-		t.Fatalf("wildcard query should be escaped, got %d", len(listed))
+	if len(listed.Items) != 0 {
+		t.Fatalf("wildcard query should be escaped, got %d", len(listed.Items))
+	}
+	firstPage, err := ledger.ListEntries(ctx, admin.ID, ledgerapp.EntryFilter{From: "2026-12-01", To: "2026-12-31", Limit: 2})
+	if err != nil {
+		t.Fatalf("ListEntries page one: %v", err)
+	}
+	if len(firstPage.Items) != 2 || firstPage.NextCursor == "" {
+		t.Fatalf("first page = %+v", firstPage)
+	}
+	secondPage, err := ledger.ListEntries(ctx, admin.ID, ledgerapp.EntryFilter{From: "2026-12-01", To: "2026-12-31", Limit: 2, Cursor: firstPage.NextCursor})
+	if err != nil {
+		t.Fatalf("ListEntries page two: %v", err)
+	}
+	if len(secondPage.Items) != 1 || secondPage.NextCursor != "" {
+		t.Fatalf("second page = %+v", secondPage)
+	}
+	if firstPage.Items[0].ID == secondPage.Items[0].ID || firstPage.Items[1].ID == secondPage.Items[0].ID {
+		t.Fatal("pagination returned duplicate entries")
+	}
+	if _, err := ledger.ListEntries(ctx, admin.ID, ledgerapp.EntryFilter{From: "2026-12-01", To: "2026-12-31", Cursor: "invalid"}); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("invalid cursor error = %v", err)
 	}
 	updatedTitle := " 更新済み "
 	updated, err := ledger.UpdateEntry(ctx, admin.ID, entryOne.ID, ledgerapp.EntryPatch{Title: &updatedTitle})

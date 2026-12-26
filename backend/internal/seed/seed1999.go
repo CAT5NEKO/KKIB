@@ -68,11 +68,11 @@ var entries1999 = []entrySeed{
 }
 
 func Seed1999(ctx context.Context, userID string, ledger *ledgerapp.Service) (int, error) {
-	existing, err := ledger.ListEntries(ctx, userID, ledgerapp.EntryFilter{From: "1999-01-01", To: "1999-12-31"})
+	existing, err := ledger.ListEntries(ctx, userID, ledgerapp.EntryFilter{From: "1999-01-01", To: "1999-12-31", Limit: 500})
 	if err != nil {
 		return 0, err
 	}
-	if len(existing) > 0 {
+	if len(existing.Items) > 0 {
 		return 0, nil
 	}
 	categories, err := ledger.ListCategories(ctx, userID, true)

@@ -311,10 +311,18 @@ WHERE id = CAST(@id AS uuid) AND user_id = CAST(@user_id AS uuid)`,
 	return s.GetEntry(ctx, item.UserID, item.ID)
 }
 
-func (s *Store) ListEntries(ctx context.Context, userID string, filter ledgerapp.EntryFilter) ([]entry.Entry, error) {
+func (s *Store) ListEntries(ctx context.Context, userID string, filter ledgerapp.EntryFilter, cursor *ledgerapp.EntryCursor) ([]entry.Entry, error) {
 	var categoryID any
 	if filter.CategoryID != "" {
 		categoryID = filter.CategoryID
+	}
+	var cursorSpentOn any
+	var cursorCreatedAt any
+	var cursorID any
+	if cursor != nil {
+		cursorSpentOn = cursor.SpentOn
+		cursorCreatedAt = cursor.CreatedAt
+		cursorID = cursor.ID
 	}
 	rows, err := s.pool.Query(ctx, `
 SELECT `+entryColumns+`
@@ -325,15 +333,19 @@ WHERE e.user_id = CAST(@user_id AS uuid)
   AND e.spent_on <= CAST(@to_date AS date)
   AND (CAST(@category_id AS uuid) IS NULL OR e.category_id = CAST(@category_id AS uuid))
   AND (@query = '' OR e.title ILIKE '%' || @query || '%' ESCAPE '\')
-ORDER BY e.spent_on DESC, e.created_at DESC
+  AND (CAST(@cursor_spent_on AS date) IS NULL OR (e.spent_on, e.created_at, e.id) < (CAST(@cursor_spent_on AS date), CAST(@cursor_created_at AS timestamptz), CAST(@cursor_id AS uuid)))
+ORDER BY e.spent_on DESC, e.created_at DESC, e.id DESC
 LIMIT @limit`,
 		pgx.NamedArgs{
-			"user_id":     userID,
-			"from_date":   filter.From,
-			"to_date":     filter.To,
-			"category_id": categoryID,
-			"query":       filter.Query,
-			"limit":       filter.Limit,
+			"user_id":           userID,
+			"from_date":         filter.From,
+			"to_date":           filter.To,
+			"category_id":       categoryID,
+			"query":             filter.Query,
+			"limit":             filter.Limit,
+			"cursor_spent_on":   cursorSpentOn,
+			"cursor_created_at": cursorCreatedAt,
+			"cursor_id":         cursorID,
 		})
 	if err != nil {
 		return nil, err

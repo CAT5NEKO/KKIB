@@ -56,7 +56,7 @@ export function CalendarPage() {
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
   const range = monthRange(month);
   const entriesQuery = useQuery({
-    queryKey: ["entries", range.from, range.to],
+    queryKey: ["entries", range.from, range.to, "all"],
     queryFn: () => listEntries(range.from, range.to),
   });
   const categoriesQuery = useQuery({
