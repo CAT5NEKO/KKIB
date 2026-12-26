@@ -43,7 +43,10 @@ FROM users WHERE id = CAST(@id AS uuid) FOR UPDATE`, pgx.NamedArgs{"id": targetI
 	if err != nil {
 		return auth.User{}, err
 	}
-	if status != nil && *status == auth.UserStatusDisabled && actorID == targetID {
+	if actorID == targetID && status != nil && *status == auth.UserStatusDisabled {
+		return auth.User{}, shared.ErrConflict
+	}
+	if actorID == targetID && target.Role == auth.RoleAdmin && role != nil && *role != auth.RoleAdmin {
 		return auth.User{}, shared.ErrConflict
 	}
 	nextRole := target.Role

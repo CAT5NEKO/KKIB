@@ -76,7 +76,7 @@ export function AdminManagerPresenter(props: Props) {
                   <button
                     type="button"
                     className={styles.secondaryButton}
-                    disabled={props.pending}
+                    disabled={props.pending || isSelf}
                     onClick={() => props.onToggleRole(user)}
                   >
                     {user.role === "admin" ? "一般にする" : "管理者にする"}
@@ -105,14 +105,15 @@ export function AdminManagerPresenter(props: Props) {
             <option value="user">一般</option>
             <option value="admin">管理者</option>
           </select>
-          <input
-            type="number"
+          <select
             aria-label="有効日数"
-            min={1}
-            max={365}
             value={props.inviteDays}
             onChange={(event) => props.onInviteDaysChange(event.target.value)}
-          />
+          >
+            <option value="7">7日有効</option>
+            <option value="30">30日有効</option>
+            <option value="90">90日有効</option>
+          </select>
           <button type="submit" className={styles.primaryButton} disabled={props.pending}>
             招待コードを発行
           </button>

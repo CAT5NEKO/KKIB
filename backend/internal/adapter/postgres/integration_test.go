@@ -381,6 +381,20 @@ func TestAdminFlowWithPostgres(t *testing.T) {
 	if _, err := adminService.UpdateUser(ctx, admin.ID, admin.ID, &userRole, nil); !errors.Is(err, shared.ErrConflict) {
 		t.Fatalf("last admin demote error = %v", err)
 	}
+	adminInviteCode, _, err := authService.CreateInvite(ctx, admin.ID, nil, auth.RoleAdmin, clock.now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("CreateInvite(admin): %v", err)
+	}
+	adminSignup, err := authService.SignupStart(ctx, authapp.SignupStartInput{InviteCode: adminInviteCode, Email: "second-admin@example.com", Password: "second admin password 123"})
+	if err != nil {
+		t.Fatalf("SignupStart(second admin): %v", err)
+	}
+	if _, err := authService.SignupVerify(ctx, adminSignup.ChallengeID, mailer.last()); err != nil {
+		t.Fatalf("SignupVerify(second admin): %v", err)
+	}
+	if _, err := adminService.UpdateUser(ctx, admin.ID, admin.ID, &userRole, nil); !errors.Is(err, shared.ErrConflict) {
+		t.Fatalf("self admin demote with other admin error = %v", err)
+	}
 	inviteCode, invite, err := authService.CreateInvite(ctx, admin.ID, nil, auth.RoleUser, clock.now.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
