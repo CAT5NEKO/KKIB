@@ -93,44 +93,22 @@ func (s *Service) SignupStart(ctx context.Context, input SignupStartInput) (Sign
 	if err != nil {
 		return SignupStartResult{}, err
 	}
-	otp, err := s.tokens.OTP()
-	if err != nil {
-		return SignupStartResult{}, err
-	}
 	now = s.clock.Now()
 	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeSignup, now); err != nil {
 		return SignupStartResult{}, err
 	}
-	expiresAt := now.Add(auth.OTPExpiry)
-	challengeID := id.NewUUID()
-	challenge := auth.AuthChallenge{
-		ID:                  challengeID,
+	response, err := s.createChallengeWithOTP(ctx, auth.AuthChallenge{
+		ID:                  id.NewUUID(),
 		Email:               email,
 		Purpose:             auth.PurposeSignup,
 		PendingPasswordHash: &passwordHash,
 		InviteID:            &invite.ID,
-		ExpiresAt:           expiresAt,
 		CreatedAt:           now,
-	}
-	if err := s.store.CreateChallenge(ctx, challenge); err != nil {
+	}, now)
+	if err != nil {
 		return SignupStartResult{}, err
 	}
-	otpRecord := auth.EmailOTP{
-		ID:          id.NewUUID(),
-		Email:       email,
-		Purpose:     auth.PurposeSignup,
-		CodeHash:    s.codes.Hash(otp),
-		ExpiresAt:   expiresAt,
-		CreatedAt:   now,
-		ChallengeID: &challengeID,
-	}
-	if err := s.store.CreateEmailOTP(ctx, otpRecord); err != nil {
-		return SignupStartResult{}, err
-	}
-	if err := s.mailer.SendOTP(ctx, email, auth.PurposeSignup, otp, expiresAt); err != nil {
-		return SignupStartResult{}, err
-	}
-	return SignupStartResult{ChallengeResponse: challengeResponse(challengeID)}, nil
+	return SignupStartResult{ChallengeResponse: response}, nil
 }
 
 type SignupResult struct {
@@ -231,46 +209,19 @@ func (s *Service) LoginStart(ctx context.Context, input LoginStartInput) (Challe
 	if err := s.ensureOTPAllowed(ctx, email, auth.PurposeLogin, now); err != nil {
 		return ChallengeResponse{}, err
 	}
-	otp, err := s.tokens.OTP()
-	if err != nil {
-		return ChallengeResponse{}, err
-	}
 	now = s.clock.Now()
 	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeLogin, now); err != nil {
 		return ChallengeResponse{}, err
 	}
-	expiresAt := now.Add(auth.OTPExpiry)
-	challengeID := id.NewUUID()
-	challenge := auth.AuthChallenge{
-		ID:            challengeID,
+	return s.createChallengeWithOTP(ctx, auth.AuthChallenge{
+		ID:            id.NewUUID(),
 		Email:         email,
 		UserID:        &user.ID,
 		Purpose:       auth.PurposeLogin,
 		PublicKeyJWK:  input.PublicKeyJWK,
 		KeyThumbprint: &thumbprint,
-		ExpiresAt:     expiresAt,
 		CreatedAt:     now,
-	}
-	if err := s.store.CreateChallenge(ctx, challenge); err != nil {
-		return ChallengeResponse{}, err
-	}
-	otpRecord := auth.EmailOTP{
-		ID:          id.NewUUID(),
-		Email:       email,
-		UserID:      &user.ID,
-		Purpose:     auth.PurposeLogin,
-		CodeHash:    s.codes.Hash(otp),
-		ExpiresAt:   expiresAt,
-		CreatedAt:   now,
-		ChallengeID: &challengeID,
-	}
-	if err := s.store.CreateEmailOTP(ctx, otpRecord); err != nil {
-		return ChallengeResponse{}, err
-	}
-	if err := s.mailer.SendOTP(ctx, email, auth.PurposeLogin, otp, expiresAt); err != nil {
-		return ChallengeResponse{}, err
-	}
-	return challengeResponse(challengeID), nil
+	}, now)
 }
 
 type LoginResult struct {
@@ -351,41 +302,16 @@ func (s *Service) PasswordResetStart(ctx context.Context, emailInput string) (Ch
 	if err := s.ensureOTPAllowed(ctx, email, auth.PurposeResetPassword, now); err != nil {
 		return ChallengeResponse{}, err
 	}
-	otp, err := s.tokens.OTP()
-	if err != nil {
-		return ChallengeResponse{}, err
-	}
 	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeResetPassword, now); err != nil {
 		return ChallengeResponse{}, err
 	}
-	expiresAt := now.Add(auth.OTPExpiry)
-	challengeID := id.NewUUID()
-	if err := s.store.CreateChallenge(ctx, auth.AuthChallenge{
-		ID:        challengeID,
+	return s.createChallengeWithOTP(ctx, auth.AuthChallenge{
+		ID:        id.NewUUID(),
 		Email:     email,
 		UserID:    &user.ID,
 		Purpose:   auth.PurposeResetPassword,
-		ExpiresAt: expiresAt,
 		CreatedAt: now,
-	}); err != nil {
-		return ChallengeResponse{}, err
-	}
-	if err := s.store.CreateEmailOTP(ctx, auth.EmailOTP{
-		ID:          id.NewUUID(),
-		Email:       email,
-		UserID:      &user.ID,
-		Purpose:     auth.PurposeResetPassword,
-		CodeHash:    s.codes.Hash(otp),
-		ExpiresAt:   expiresAt,
-		CreatedAt:   now,
-		ChallengeID: &challengeID,
-	}); err != nil {
-		return ChallengeResponse{}, err
-	}
-	if err := s.mailer.SendOTP(ctx, email, auth.PurposeResetPassword, otp, expiresAt); err != nil {
-		return ChallengeResponse{}, err
-	}
-	return challengeResponse(challengeID), nil
+	}, now)
 }
 
 func (s *Service) PasswordResetComplete(ctx context.Context, challengeID string, otp string, recoveryCode string, newPassword string) error {
@@ -503,44 +429,50 @@ func (s *Service) StepUpStart(ctx context.Context, authenticated Authenticated, 
 	if err := s.ensureOTPAllowed(ctx, authenticated.User.Email, auth.PurposeReauth, now); err != nil {
 		return StepUpStartResult{}, err
 	}
-	otp, err := s.tokens.OTP()
-	if err != nil {
-		return StepUpStartResult{}, err
-	}
 	if err := s.store.InvalidatePendingChallenges(ctx, authenticated.User.Email, auth.PurposeReauth, now); err != nil {
 		return StepUpStartResult{}, err
 	}
-	expiresAt := now.Add(auth.OTPExpiry)
-	challengeID := id.NewUUID()
-	challenge := auth.AuthChallenge{
-		ID:        challengeID,
+	response, err := s.createChallengeWithOTP(ctx, auth.AuthChallenge{
+		ID:        id.NewUUID(),
 		Email:     authenticated.User.Email,
 		UserID:    &authenticated.User.ID,
 		Purpose:   auth.PurposeReauth,
 		SessionID: &authenticated.Session.ID,
-		ExpiresAt: expiresAt,
 		CreatedAt: now,
-	}
-	if err := s.store.CreateChallenge(ctx, challenge); err != nil {
+	}, now)
+	if err != nil {
 		return StepUpStartResult{}, err
 	}
+	return StepUpStartResult{ChallengeResponse: response}, nil
+}
+
+func (s *Service) createChallengeWithOTP(ctx context.Context, challenge auth.AuthChallenge, now time.Time) (ChallengeResponse, error) {
+	otp, err := s.tokens.OTP()
+	if err != nil {
+		return ChallengeResponse{}, err
+	}
+	challenge.ExpiresAt = now.Add(auth.OTPExpiry)
+	if err := s.store.CreateChallenge(ctx, challenge); err != nil {
+		return ChallengeResponse{}, err
+	}
+	challengeID := challenge.ID
 	otpRecord := auth.EmailOTP{
 		ID:          id.NewUUID(),
-		Email:       authenticated.User.Email,
-		UserID:      &authenticated.User.ID,
-		Purpose:     auth.PurposeReauth,
+		Email:       challenge.Email,
+		UserID:      challenge.UserID,
+		Purpose:     challenge.Purpose,
 		CodeHash:    s.codes.Hash(otp),
-		ExpiresAt:   expiresAt,
+		ExpiresAt:   challenge.ExpiresAt,
 		CreatedAt:   now,
 		ChallengeID: &challengeID,
 	}
 	if err := s.store.CreateEmailOTP(ctx, otpRecord); err != nil {
-		return StepUpStartResult{}, err
+		return ChallengeResponse{}, err
 	}
-	if err := s.mailer.SendOTP(ctx, authenticated.User.Email, auth.PurposeReauth, otp, expiresAt); err != nil {
-		return StepUpStartResult{}, err
+	if err := s.mailer.SendOTP(ctx, challenge.Email, challenge.Purpose, otp, challenge.ExpiresAt); err != nil {
+		return ChallengeResponse{}, err
 	}
-	return StepUpStartResult{ChallengeResponse: challengeResponse(challengeID)}, nil
+	return challengeResponse(challenge.ID), nil
 }
 
 func (s *Service) StepUpVerify(ctx context.Context, sessionID string, challengeID string, otp string) (time.Time, error) {
