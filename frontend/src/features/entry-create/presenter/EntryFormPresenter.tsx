@@ -1,5 +1,7 @@
 import type { FormEvent } from "react";
+import { IconChevronDown } from "@tabler/icons-react";
 import type { Category } from "../../../shared/api/types";
+import { MAX_MEMO_LENGTH, MAX_TITLE_LENGTH } from "../../../shared/config/limits";
 import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import styles from "./EntryForm.module.css";
 
@@ -7,6 +9,7 @@ type Props = {
   categories: Category[];
   title: string;
   amount: string;
+  isRefund: boolean;
   categoryId: string;
   spentOn: string;
   memo: string;
@@ -15,6 +18,7 @@ type Props = {
   pending: boolean;
   onTitleChange: (value: string) => void;
   onAmountChange: (value: string) => void;
+  onRefundChange: (value: boolean) => void;
   onCategoryChange: (value: string) => void;
   onSpentOnChange: (value: string) => void;
   onMemoChange: (value: string) => void;
@@ -35,26 +39,52 @@ export function EntryFormPresenter(props: Props) {
             <input
               value={props.title}
               onChange={(event) => props.onTitleChange(event.target.value)}
-              maxLength={100}
+              maxLength={MAX_TITLE_LENGTH}
               required
             />
           </label>
-          <label className={styles.field}>
+          <div className={styles.field}>
             <span>金額</span>
-            <input
-              type="number"
-              min={-10000000}
-              max={10000000}
-              step={1}
-              value={props.amount}
-              onChange={(event) => props.onAmountChange(event.target.value)}
-              required
-            />
-          </label>
+            <div className={styles.amountField}>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="0"
+                value={props.amount}
+                onChange={(event) => props.onAmountChange(event.target.value)}
+                required
+              />
+              <span className={styles.amountSuffix}>円</span>
+            </div>
+          </div>
+          <div className={styles.field}>
+            <span>お金の向き</span>
+            <div className={styles.directionGroup} role="radiogroup" aria-label="お金の向き">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!props.isRefund}
+                className={!props.isRefund ? styles.directionActive : styles.direction}
+                onClick={() => props.onRefundChange(false)}
+              >
+                支払い
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={props.isRefund}
+                className={props.isRefund ? styles.directionActive : styles.direction}
+                onClick={() => props.onRefundChange(true)}
+              >
+                払い戻し
+              </button>
+            </div>
+          </div>
           <label className={styles.field}>
             <span>カテゴリ</span>
             <span className={styles.categoryField}>
-              {selectedCategory ? <CategoryDot color={selectedCategory.color} /> : null}
+              {selectedCategory ? <CategoryDot color={selectedCategory.color} size="md" /> : null}
               <select
                 value={props.categoryId}
                 onChange={(event) => props.onCategoryChange(event.target.value)}
@@ -67,6 +97,7 @@ export function EntryFormPresenter(props: Props) {
                   </option>
                 ))}
               </select>
+              <IconChevronDown size={18} className={styles.categoryChevron} aria-hidden="true" />
             </span>
           </label>
           <label className={styles.field}>
@@ -79,11 +110,12 @@ export function EntryFormPresenter(props: Props) {
             />
           </label>
           <label className={styles.field}>
-            <span>メモ</span>
-            <textarea
+            <span>メモ（任意）</span>
+            <input
+              type="text"
               value={props.memo}
               onChange={(event) => props.onMemoChange(event.target.value)}
-              maxLength={2000}
+              maxLength={MAX_MEMO_LENGTH}
             />
           </label>
           <label className={styles.checkbox}>

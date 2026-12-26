@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createEntry } from "../../../entities/entry/api";
 import type { Category } from "../../../shared/api/types";
+import { parseEntryAmount } from "../amount";
 import { EntryFormPresenter } from "../presenter/EntryFormPresenter";
 
 type Props = {
@@ -21,6 +22,7 @@ export function EntryFormContainer({ categories, onClose }: Props) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
+  const [isRefund, setIsRefund] = useState(false);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [spentOn, setSpentOn] = useState(todayString);
   const [memo, setMemo] = useState("");
@@ -42,14 +44,14 @@ export function EntryFormContainer({ categories, onClose }: Props) {
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const parsedAmount = Number(amount);
-    if (!Number.isInteger(parsedAmount)) {
-      setError("金額は整数で入力してください");
+    const parsed = parseEntryAmount(amount, isRefund);
+    if (!parsed.ok) {
+      setError(parsed.message);
       return;
     }
     mutation.mutate({
       title,
-      amount: parsedAmount,
+      amount: parsed.value,
       category_id: categoryId,
       spent_on: spentOn,
       memo: memo === "" ? null : memo,
@@ -62,6 +64,7 @@ export function EntryFormContainer({ categories, onClose }: Props) {
       categories={categories}
       title={title}
       amount={amount}
+      isRefund={isRefund}
       categoryId={categoryId}
       spentOn={spentOn}
       memo={memo}
@@ -70,6 +73,7 @@ export function EntryFormContainer({ categories, onClose }: Props) {
       pending={mutation.isPending}
       onTitleChange={setTitle}
       onAmountChange={setAmount}
+      onRefundChange={setIsRefund}
       onCategoryChange={setCategoryId}
       onSpentOnChange={setSpentOn}
       onMemoChange={setMemo}
