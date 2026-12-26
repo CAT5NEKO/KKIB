@@ -11,6 +11,7 @@ import { AppShell } from "./AppShell";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
+import { RecoverPage } from "./pages/RecoverPage";
 import { SignupPage } from "./pages/SignupPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -28,6 +29,12 @@ const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/signup",
   component: SignupPage,
+});
+
+const recoverRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/recover",
+  component: RecoverPage,
 });
 
 const appLayoutRoute = createRoute({
@@ -64,6 +71,7 @@ const settingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   signupRoute,
+  recoverRoute,
   appLayoutRoute.addChildren([dashboardRoute, calendarRoute, settingsRoute]),
 ]);
 

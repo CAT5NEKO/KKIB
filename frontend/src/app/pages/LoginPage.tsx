@@ -70,6 +70,7 @@ export function LoginPage() {
             続ける
           </button>
           <Link to="/signup">招待コードをお持ちの方はこちら</Link>
+          <Link to="/recover">パスワードを忘れた方</Link>
         </form>
       ) : (
         <form className={styles.form} onSubmit={handleOtp}>

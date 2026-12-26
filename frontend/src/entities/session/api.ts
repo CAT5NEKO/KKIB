@@ -53,3 +53,29 @@ export async function signupVerify(
     body: { challenge_id: challengeId, otp },
   });
 }
+
+export async function passwordResetStart(email: string): Promise<ChallengeResponse> {
+  return apiFetch<ChallengeResponse>("/api/auth/password/reset/start", {
+    method: "POST",
+    authenticated: false,
+    body: { email },
+  });
+}
+
+export async function passwordResetComplete(
+  challengeId: string,
+  otp: string,
+  recoveryCode: string,
+  newPassword: string,
+): Promise<void> {
+  await apiFetch("/api/auth/password/reset/complete", {
+    method: "POST",
+    authenticated: false,
+    body: {
+      challenge_id: challengeId,
+      otp,
+      recovery_code: recoveryCode,
+      new_password: newPassword,
+    },
+  });
+}
