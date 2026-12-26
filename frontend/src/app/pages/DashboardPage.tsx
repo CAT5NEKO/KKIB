@@ -32,7 +32,7 @@ export function DashboardPage() {
     queryKey: ["trend", granularity],
     queryFn: () => apiFetch<TrendData>(`/api/stats/trend?granularity=${granularity}`),
   });
-  const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: listCategories });
+  const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: () => listCategories() });
   const entriesQuery = useQuery({
     queryKey: ["entries", range.from, range.to],
     queryFn: () => listEntries(range.from, range.to),

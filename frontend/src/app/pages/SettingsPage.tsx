@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { listCategories } from "../../entities/category/api";
 import {
   listSessions,
   logout,
@@ -10,15 +9,19 @@ import {
   revokeSession,
 } from "../../entities/session/api";
 import { ApiError } from "../../shared/api/client";
+import { CategoryManager } from "../../features/category-manage/container/CategoryManager";
+import { PresetManager } from "../../features/preset-manage/container/PresetManager";
 import { StepUpDialog } from "../../features/auth-step-up/StepUpDialog";
 import styles from "./Pages.module.css";
+
+type SettingsTab = "categories" | "presets" | "security";
 
 export function SettingsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<SettingsTab>("categories");
   const [pendingAction, setPendingAction] = useState<(() => Promise<void>) | null>(null);
   const [error, setError] = useState("");
-  const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const sessionsQuery = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
 
   async function runSensitive(action: () => Promise<void>) {
@@ -51,60 +54,96 @@ export function SettingsPage() {
   return (
     <section className={styles.page}>
       <h1 className={styles.heading}>設定</h1>
-      <div className={styles.panel}>
-        <h2 className={styles.subheading}>カテゴリ</h2>
-        <ul className={styles.list}>
-          {(categoriesQuery.data ?? []).map((item) => (
-            <li key={item.id} className={styles.listRow}>
-              <span>{item.name}</span>
-              {item.exclude_from_total ? <span className={styles.badge}>除外</span> : null}
-            </li>
-          ))}
-        </ul>
+      <div className={styles.tabs} role="tablist" aria-label="設定の分類">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "categories"}
+          className={tab === "categories" ? styles.tabActive : styles.tab}
+          onClick={() => setTab("categories")}
+        >
+          カテゴリ
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "presets"}
+          className={tab === "presets" ? styles.tabActive : styles.tab}
+          onClick={() => setTab("presets")}
+        >
+          タイトルプリセット
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "security"}
+          className={tab === "security" ? styles.tabActive : styles.tab}
+          onClick={() => setTab("security")}
+        >
+          セキュリティ
+        </button>
       </div>
-      <div className={styles.panel}>
-        <h2 className={styles.subheading}>ログイン中のセッション</h2>
-        {error ? <p className={styles.error}>{error}</p> : null}
-        <ul className={styles.list}>
-          {(sessionsQuery.data ?? []).map((session) => (
-            <li key={session.id} className={styles.sessionRow}>
-              <span>
-                {session.user_agent || "不明な端末"}
-                {session.current ? "（この端末）" : ""}
-              </span>
-              <span className={styles.muted}>最終利用: {session.last_seen_at}</span>
-              {!session.current ? (
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => void runSensitive(() => revokeSession(session.id))}
-                >
-                  失効
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        <div className={styles.actionsRow}>
+      {tab === "categories" ? (
+        <div className={styles.panel}>
+          <CategoryManager />
+        </div>
+      ) : null}
+      {tab === "presets" ? (
+        <div className={styles.panel}>
+          <PresetManager />
+        </div>
+      ) : null}
+      {tab === "security" ? (
+        <div className={styles.page}>
+          <div className={styles.panel}>
+            <h2 className={styles.subheading}>ログイン中のセッション</h2>
+            {error ? <p className={styles.error}>{error}</p> : null}
+            <ul className={styles.list}>
+              {(sessionsQuery.data ?? []).map((session) => (
+                <li key={session.id} className={styles.sessionRow}>
+                  <span>
+                    {session.user_agent || "不明な端末"}
+                    {session.current ? "（この端末）" : ""}
+                  </span>
+                  <span className={styles.muted}>最終利用: {session.last_seen_at}</span>
+                  {!session.current ? (
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => void runSensitive(() => revokeSession(session.id))}
+                    >
+                      失効
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            <div className={styles.actionsRow}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void runSensitive(revokeOtherSessions)}
+              >
+                他端末をログアウト
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => void runSensitive(revokeAllSessions)}
+              >
+                全端末をログアウト
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             className={styles.secondaryButton}
-            onClick={() => void runSensitive(revokeOtherSessions)}
+            onClick={() => void handleLogout()}
           >
-            他端末をログアウト
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => void runSensitive(revokeAllSessions)}
-          >
-            全端末をログアウト
+            ログアウト
           </button>
         </div>
-      </div>
-      <button type="button" className={styles.secondaryButton} onClick={() => void handleLogout()}>
-        ログアウト
-      </button>
+      ) : null}
       {pendingAction ? (
         <StepUpDialog
           onCancel={() => setPendingAction(null)}

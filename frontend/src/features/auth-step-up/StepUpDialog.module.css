@@ -37,6 +37,7 @@
 }
 
 .field input {
+  min-height: var(--control-height);
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -54,23 +55,37 @@
   gap: var(--space-2);
 }
 
-.primaryButton {
-  padding: var(--space-2) var(--space-4);
+.primaryButton,
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
   font: inherit;
+  font-size: 0.9rem;
   font-weight: 600;
-  color: #fff;
-  background: var(--color-accent);
-  border: 1px solid var(--color-accent);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
+.primaryButton {
+  color: #fff;
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
+}
+
+.primaryButton:hover {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+}
+
 .secondaryButton {
-  padding: var(--space-2) var(--space-4);
-  font: inherit;
   color: var(--color-text);
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+}
+
+.secondaryButton:hover {
+  background: var(--color-surface-muted);
 }

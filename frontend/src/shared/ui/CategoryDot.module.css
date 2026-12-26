@@ -1,0 +1,60 @@
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(17, 24, 39, 0.2);
+  flex-shrink: 0;
+}
+
+.red {
+  background: #c97a7a;
+}
+
+.orange {
+  background: #d3a06f;
+}
+
+.amber {
+  background: #cdb26f;
+}
+
+.green {
+  background: #86ad86;
+}
+
+.teal {
+  background: #74b3ab;
+}
+
+.cyan {
+  background: #7fb4c4;
+}
+
+.blue {
+  background: #7f9fc4;
+}
+
+.indigo {
+  background: #8a8fc4;
+}
+
+.violet {
+  background: #a68cc4;
+}
+
+.purple {
+  background: #b08cc4;
+}
+
+.pink {
+  background: #c98fb3;
+}
+
+.brown {
+  background: #ab8d7a;
+}
+
+.gray {
+  background: #9ca3af;
+}

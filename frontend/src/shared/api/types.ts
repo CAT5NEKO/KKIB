@@ -63,3 +63,13 @@ export type TrendData = {
   granularity: "month" | "year";
   points: Array<{ label: string; total_included: number; total_excluded: number }>;
 };
+
+export type Preset = {
+  id: string;
+  title: string;
+  default_category_id: string | null;
+  default_amount: number | null;
+  default_is_excluded: boolean;
+  sort_order: number;
+  archived_at: string | null;
+};

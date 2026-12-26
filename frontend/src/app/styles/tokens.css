@@ -5,8 +5,11 @@
   --color-text: #111827;
   --color-text-muted: #4b5563;
   --color-border: #d1d5db;
-  --color-accent: #1d4ed8;
-  --color-danger: #b91c1c;
+  --color-accent: #3f6f85;
+  --color-accent-strong: #335a6d;
+  --color-accent-soft: #e8f1f5;
+  --color-accent-border: #a9c4d0;
+  --color-danger: #9f4a4a;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -14,8 +17,9 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --control-height: 42px;
   --bottom-nav-height: 56px;
   --font-sans: system-ui, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
 }

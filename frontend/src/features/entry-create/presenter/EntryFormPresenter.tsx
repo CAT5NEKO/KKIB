@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import type { Category } from "../../../shared/api/types";
+import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import styles from "./EntryForm.module.css";
 
 type Props = {
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export function EntryFormPresenter(props: Props) {
+  const selectedCategory = props.categories.find((item) => item.id === props.categoryId);
   return (
     <div className={styles.overlay} role="presentation">
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-label="新規追加">
@@ -51,18 +53,21 @@ export function EntryFormPresenter(props: Props) {
           </label>
           <label className={styles.field}>
             <span>カテゴリ</span>
-            <select
-              value={props.categoryId}
-              onChange={(event) => props.onCategoryChange(event.target.value)}
-              required
-            >
-              {props.categories.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                  {item.exclude_from_total ? "（除外）" : ""}
-                </option>
-              ))}
-            </select>
+            <span className={styles.categoryField}>
+              {selectedCategory ? <CategoryDot color={selectedCategory.color} /> : null}
+              <select
+                value={props.categoryId}
+                onChange={(event) => props.onCategoryChange(event.target.value)}
+                required
+              >
+                {props.categories.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.exclude_from_total ? "（除外）" : ""}
+                  </option>
+                ))}
+              </select>
+            </span>
           </label>
           <label className={styles.field}>
             <span>日付</span>
