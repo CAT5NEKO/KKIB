@@ -10,6 +10,7 @@ import (
 	"kkib/backend/internal/domain/category"
 	"kkib/backend/internal/domain/entry"
 	"kkib/backend/internal/domain/preset"
+	"kkib/backend/internal/domain/stats"
 )
 
 type LedgerService interface {
@@ -29,6 +30,8 @@ type LedgerService interface {
 	ListEntries(ctx context.Context, userID string, filter ledgerapp.EntryFilter) ([]entry.Entry, error)
 	UpdateEntry(ctx context.Context, userID string, entryID string, patch ledgerapp.EntryPatch) (entry.Entry, error)
 	DeleteEntry(ctx context.Context, userID string, entryID string) error
+	Dashboard(ctx context.Context, userID string, month string) (stats.Dashboard, error)
+	Trend(ctx context.Context, userID string, granularity string) ([]stats.TrendPoint, error)
 }
 
 type categoryRequest struct {
@@ -348,4 +351,64 @@ func entryJSON(item entry.Entry) map[string]any {
 		"created_at":         item.CreatedAt.UTC().Format(time.RFC3339),
 		"updated_at":         item.UpdatedAt.UTC().Format(time.RFC3339),
 	}
+}
+
+func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	authenticated := authenticatedFromContext(r.Context())
+	data, err := s.ledger.Dashboard(r.Context(), authenticated.User.ID, r.URL.Query().Get("month"))
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	previous := map[string]any{
+		"month":          data.PreviousMonth,
+		"total_included": data.PreviousIncluded,
+	}
+	if data.PreviousDiff != nil {
+		previous["diff"] = *data.PreviousDiff
+	} else {
+		previous["diff"] = nil
+	}
+	previous["ratio"] = data.PreviousRatio
+	categories := make([]map[string]any, 0, len(data.Categories))
+	for _, item := range data.Categories {
+		categories = append(categories, map[string]any{
+			"category_id":    item.CategoryID,
+			"name":           item.Name,
+			"color":          item.Color,
+			"total_included": item.TotalIncluded,
+			"count":          item.Count,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"month":          data.Month,
+		"total_included": data.Included,
+		"total_excluded": data.Excluded,
+		"previous_month": previous,
+		"today":          map[string]any{"date": data.Today, "total_included": data.TodayIncluded},
+		"week":           map[string]any{"from": data.WeekFrom, "to": data.WeekTo, "total_included": data.WeekIncluded},
+		"categories":     categories,
+	})
+}
+
+func (s *Server) handleTrend(w http.ResponseWriter, r *http.Request) {
+	granularity := r.URL.Query().Get("granularity")
+	if granularity == "" {
+		granularity = "month"
+	}
+	authenticated := authenticatedFromContext(r.Context())
+	points, err := s.ledger.Trend(r.Context(), authenticated.User.ID, granularity)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	payload := make([]map[string]any, 0, len(points))
+	for _, point := range points {
+		payload = append(payload, map[string]any{
+			"label":          point.Label,
+			"total_included": point.Included,
+			"total_excluded": point.Excluded,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"granularity": granularity, "points": payload})
 }

@@ -6,6 +6,7 @@ import (
 	"kkib/backend/internal/domain/category"
 	"kkib/backend/internal/domain/entry"
 	"kkib/backend/internal/domain/preset"
+	"kkib/backend/internal/domain/stats"
 )
 
 type EntryFilter struct {
@@ -35,4 +36,9 @@ type Store interface {
 	CreateEntry(ctx context.Context, item entry.Entry) (entry.Entry, error)
 	UpdateEntry(ctx context.Context, item entry.Entry) (entry.Entry, error)
 	DeleteEntry(ctx context.Context, userID string, entryID string) error
+
+	PeriodTotals(ctx context.Context, userID string, fromDate string, toDate string) (stats.PeriodTotals, error)
+	CategoryTotals(ctx context.Context, userID string, fromDate string, toDate string) ([]stats.CategoryTotal, error)
+	MonthlyTrend(ctx context.Context, userID string, fromDate string, toDate string) ([]stats.TrendPoint, error)
+	YearlyTrend(ctx context.Context, userID string) ([]stats.TrendPoint, error)
 }

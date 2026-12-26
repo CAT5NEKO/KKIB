@@ -46,6 +46,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleGetEntry)))
 	mux.HandleFunc("PATCH /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleUpdateEntry)))
 	mux.HandleFunc("DELETE /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleDeleteEntry)))
+	mux.HandleFunc("GET /api/dashboard", s.requireOrigin(s.authenticate(s.handleDashboard)))
+	mux.HandleFunc("GET /api/stats/trend", s.requireOrigin(s.authenticate(s.handleTrend)))
 	return withSecurityHeaders(mux)
 }
 

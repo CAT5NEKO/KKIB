@@ -11,6 +11,7 @@ import (
 	"kkib/backend/internal/domain/entry"
 	"kkib/backend/internal/domain/preset"
 	"kkib/backend/internal/domain/shared"
+	"kkib/backend/internal/domain/stats"
 )
 
 const categoryColumns = `id::text, user_id::text, name, color, exclude_from_total, sort_order, archived_at, created_at, updated_at`
@@ -367,4 +368,101 @@ func (s *Store) cleanupExpired(ctx context.Context, now time.Time) error {
 		return err
 	}
 	return nil
+}
+
+func (s *Store) PeriodTotals(ctx context.Context, userID string, fromDate string, toDate string) (stats.PeriodTotals, error) {
+	var totals stats.PeriodTotals
+	err := s.pool.QueryRow(ctx, `
+SELECT
+  COALESCE(SUM(e.amount) FILTER (WHERE NOT (c.exclude_from_total OR e.is_excluded)), 0)::bigint,
+  COALESCE(SUM(e.amount) FILTER (WHERE c.exclude_from_total OR e.is_excluded), 0)::bigint
+FROM entries e
+JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
+WHERE e.user_id = CAST(@user_id AS uuid)
+  AND e.spent_on >= CAST(@from_date AS date)
+  AND e.spent_on <= CAST(@to_date AS date)`,
+		pgx.NamedArgs{"user_id": userID, "from_date": fromDate, "to_date": toDate}).Scan(&totals.Included, &totals.Excluded)
+	if err != nil {
+		return stats.PeriodTotals{}, mapStoreError(err)
+	}
+	return totals, nil
+}
+
+func (s *Store) CategoryTotals(ctx context.Context, userID string, fromDate string, toDate string) ([]stats.CategoryTotal, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT c.id::text, c.name, c.color, COALESCE(SUM(e.amount), 0)::bigint, COUNT(*)::int
+FROM entries e
+JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
+WHERE e.user_id = CAST(@user_id AS uuid)
+  AND e.spent_on >= CAST(@from_date AS date)
+  AND e.spent_on <= CAST(@to_date AS date)
+  AND NOT (c.exclude_from_total OR e.is_excluded)
+GROUP BY c.id, c.name, c.color
+ORDER BY SUM(e.amount) DESC, c.name`,
+		pgx.NamedArgs{"user_id": userID, "from_date": fromDate, "to_date": toDate})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]stats.CategoryTotal, 0)
+	for rows.Next() {
+		var item stats.CategoryTotal
+		if err := rows.Scan(&item.CategoryID, &item.Name, &item.Color, &item.TotalIncluded, &item.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) MonthlyTrend(ctx context.Context, userID string, fromDate string, toDate string) ([]stats.TrendPoint, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT to_char(e.spent_on, 'YYYY-MM'),
+       COALESCE(SUM(e.amount) FILTER (WHERE NOT (c.exclude_from_total OR e.is_excluded)), 0)::bigint,
+       COALESCE(SUM(e.amount) FILTER (WHERE c.exclude_from_total OR e.is_excluded), 0)::bigint
+FROM entries e
+JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
+WHERE e.user_id = CAST(@user_id AS uuid)
+  AND e.spent_on >= CAST(@from_date AS date)
+  AND e.spent_on <= CAST(@to_date AS date)
+GROUP BY 1
+ORDER BY 1`, pgx.NamedArgs{"user_id": userID, "from_date": fromDate, "to_date": toDate})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	points := make([]stats.TrendPoint, 0)
+	for rows.Next() {
+		var point stats.TrendPoint
+		if err := rows.Scan(&point.Label, &point.Included, &point.Excluded); err != nil {
+			return nil, err
+		}
+		points = append(points, point)
+	}
+	return points, rows.Err()
+}
+
+func (s *Store) YearlyTrend(ctx context.Context, userID string) ([]stats.TrendPoint, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT to_char(e.spent_on, 'YYYY'),
+       COALESCE(SUM(e.amount) FILTER (WHERE NOT (c.exclude_from_total OR e.is_excluded)), 0)::bigint,
+       COALESCE(SUM(e.amount) FILTER (WHERE c.exclude_from_total OR e.is_excluded), 0)::bigint
+FROM entries e
+JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
+WHERE e.user_id = CAST(@user_id AS uuid)
+GROUP BY 1
+ORDER BY 1`, pgx.NamedArgs{"user_id": userID})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	points := make([]stats.TrendPoint, 0)
+	for rows.Next() {
+		var point stats.TrendPoint
+		if err := rows.Scan(&point.Label, &point.Included, &point.Excluded); err != nil {
+			return nil, err
+		}
+		points = append(points, point)
+	}
+	return points, rows.Err()
 }
