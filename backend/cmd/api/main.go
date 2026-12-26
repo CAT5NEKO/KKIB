@@ -10,8 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	cryptoadapter "kkib/backend/internal/adapter/crypto"
 	httpadapter "kkib/backend/internal/adapter/http"
+	mailadapter "kkib/backend/internal/adapter/mail"
+	postgresadapter "kkib/backend/internal/adapter/postgres"
+	authapp "kkib/backend/internal/application/auth"
 	"kkib/backend/internal/config"
+	"kkib/backend/internal/platform/clock"
+	"kkib/backend/internal/platform/codes"
+	"kkib/backend/internal/platform/password"
 )
 
 func main() {
@@ -21,10 +28,32 @@ func main() {
 		logger.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
-	handler := httpadapter.New(cfg, logger).Handler()
-	server := httpadapter.NewHTTPServer(cfg, handler)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("failed to connect database", "error", err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	mailer := mailadapter.SMTPMailer{
+		Addr:     cfg.SMTPAddr,
+		From:     cfg.SMTPFrom,
+		Username: cfg.SMTPUsername,
+		Password: cfg.SMTPPassword,
+	}
+	authService := authapp.NewService(
+		store,
+		password.New(),
+		codes.NewHasher([]byte(cfg.AuthPepper)),
+		mailer,
+		clock.System{},
+		codes.Generator{},
+		cryptoadapter.ProofVerifier{},
+		cfg.PublicOrigin,
+	)
+	handler := httpadapter.New(cfg, logger, authService).Handler()
+	server := httpadapter.NewHTTPServer(cfg, handler)
 	go func() {
 		logger.Info("api server started", "addr", cfg.Addr, "env", cfg.AppEnv)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

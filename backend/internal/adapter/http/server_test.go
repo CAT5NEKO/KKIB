@@ -18,7 +18,7 @@ func newTestServer() http.Handler {
 		AppEnv:       "test",
 		PublicOrigin: "http://127.0.0.1:5173",
 	}
-	return New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+	return New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil).Handler()
 }
 
 func TestHealth(t *testing.T) {

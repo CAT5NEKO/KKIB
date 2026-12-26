@@ -14,6 +14,11 @@ type Config struct {
 	AppEnv       string
 	PublicOrigin string
 	DatabaseURL  string
+	AuthPepper   string
+	SMTPAddr     string
+	SMTPFrom     string
+	SMTPUsername string
+	SMTPPassword string
 }
 
 func Load() (Config, error) {
@@ -26,6 +31,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		AppEnv:       valueOrDefault(getenv("APP_ENV"), "development"),
 		PublicOrigin: strings.TrimRight(getenv("PUBLIC_ORIGIN"), "/"),
 		DatabaseURL:  getenv("DATABASE_URL"),
+		AuthPepper:   getenv("AUTH_PEPPER"),
+		SMTPAddr:     getenv("SMTP_ADDR"),
+		SMTPFrom:     getenv("SMTP_FROM"),
+		SMTPUsername: getenv("SMTP_USERNAME"),
+		SMTPPassword: getenv("SMTP_PASSWORD"),
 	}
 	if !slices.Contains(validAppEnvs, cfg.AppEnv) {
 		return Config{}, fmt.Errorf("invalid APP_ENV: %s", cfg.AppEnv)
@@ -35,6 +45,15 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if cfg.AppEnv == "production" && !strings.HasPrefix(cfg.PublicOrigin, "https://") {
 		return Config{}, fmt.Errorf("PUBLIC_ORIGIN must use https in production")
+	}
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL is required")
+	}
+	if len(cfg.AuthPepper) < 32 {
+		return Config{}, fmt.Errorf("AUTH_PEPPER must be at least 32 characters")
+	}
+	if cfg.AppEnv == "production" && (cfg.SMTPAddr == "" || cfg.SMTPFrom == "") {
+		return Config{}, fmt.Errorf("SMTP_ADDR and SMTP_FROM are required in production")
 	}
 	return cfg, nil
 }

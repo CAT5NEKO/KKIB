@@ -2,10 +2,21 @@ package config
 
 import "testing"
 
-func TestLoadFromAppliesDefaults(t *testing.T) {
-	env := map[string]string{
+const (
+	testDatabaseURL = "postgres://user:pass@localhost:5432/test"
+	testPepper      = "0123456789abcdef0123456789abcdef"
+)
+
+func baseEnv() map[string]string {
+	return map[string]string{
 		"PUBLIC_ORIGIN": "http://127.0.0.1:5173/",
+		"DATABASE_URL":  testDatabaseURL,
+		"AUTH_PEPPER":   testPepper,
 	}
+}
+
+func TestLoadFromAppliesDefaults(t *testing.T) {
+	env := baseEnv()
 	cfg, err := LoadFrom(func(key string) string { return env[key] })
 	if err != nil {
 		t.Fatalf("LoadFrom() error = %v", err)
@@ -22,27 +33,46 @@ func TestLoadFromAppliesDefaults(t *testing.T) {
 }
 
 func TestLoadFromRejectsInvalidEnv(t *testing.T) {
-	env := map[string]string{
-		"APP_ENV":       "staging",
-		"PUBLIC_ORIGIN": "https://app.example.com",
-	}
+	env := baseEnv()
+	env["APP_ENV"] = "staging"
 	if _, err := LoadFrom(func(key string) string { return env[key] }); err == nil {
 		t.Fatal("LoadFrom() error = nil, want error")
 	}
 }
 
 func TestLoadFromRequiresPublicOrigin(t *testing.T) {
-	if _, err := LoadFrom(func(string) string { return "" }); err == nil {
+	env := baseEnv()
+	delete(env, "PUBLIC_ORIGIN")
+	if _, err := LoadFrom(func(key string) string { return env[key] }); err == nil {
 		t.Fatal("LoadFrom() error = nil, want error")
 	}
 }
 
-func TestLoadFromRequiresHTTPSInProduction(t *testing.T) {
-	env := map[string]string{
-		"APP_ENV":       "production",
-		"PUBLIC_ORIGIN": "http://app.example.com",
+func TestLoadFromRequiresDatabaseAndPepper(t *testing.T) {
+	for _, key := range []string{"DATABASE_URL", "AUTH_PEPPER"} {
+		env := baseEnv()
+		delete(env, key)
+		if _, err := LoadFrom(func(name string) string { return env[name] }); err == nil {
+			t.Fatalf("missing %s error = nil", key)
+		}
 	}
+	env := baseEnv()
+	env["AUTH_PEPPER"] = "short"
+	if _, err := LoadFrom(func(name string) string { return env[name] }); err == nil {
+		t.Fatal("short pepper error = nil")
+	}
+}
+
+func TestLoadFromRequiresHTTPSInProduction(t *testing.T) {
+	env := baseEnv()
+	env["APP_ENV"] = "production"
+	env["SMTP_ADDR"] = "smtp.example.com:587"
+	env["SMTP_FROM"] = "no-reply@example.com"
 	if _, err := LoadFrom(func(key string) string { return env[key] }); err == nil {
 		t.Fatal("LoadFrom() error = nil, want error")
+	}
+	env["PUBLIC_ORIGIN"] = "https://app.example.com"
+	if _, err := LoadFrom(func(key string) string { return env[key] }); err != nil {
+		t.Fatalf("LoadFrom() error = %v", err)
 	}
 }

@@ -13,15 +13,24 @@ import (
 type Server struct {
 	config config.Config
 	logger *slog.Logger
+	auth   AuthService
 }
 
-func New(cfg config.Config, logger *slog.Logger) *Server {
-	return &Server{config: cfg, logger: logger}
+func New(cfg config.Config, logger *slog.Logger, authService AuthService) *Server {
+	return &Server{config: cfg, logger: logger, auth: authService}
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("POST /api/auth/signup/start", s.requireOrigin(s.handleSignupStart))
+	mux.HandleFunc("POST /api/auth/signup/verify", s.requireOrigin(s.handleSignupVerify))
+	mux.HandleFunc("POST /api/auth/login/start", s.requireOrigin(s.handleLoginStart))
+	mux.HandleFunc("POST /api/auth/login/verify", s.requireOrigin(s.handleLoginVerify))
+	mux.HandleFunc("POST /api/auth/logout", s.requireOrigin(s.authenticate(s.handleLogout)))
+	mux.HandleFunc("GET /api/auth/me", s.requireOrigin(s.authenticate(s.handleMe)))
+	mux.HandleFunc("POST /api/auth/step-up/start", s.requireOrigin(s.authenticate(s.handleStepUpStart)))
+	mux.HandleFunc("POST /api/auth/step-up/verify", s.requireOrigin(s.authenticate(s.handleStepUpVerify)))
 	return withSecurityHeaders(mux)
 }
 
