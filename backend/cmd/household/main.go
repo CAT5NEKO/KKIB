@@ -32,6 +32,8 @@ func main() {
 	switch os.Args[1] {
 	case "migrate":
 		runMigrate(os.Args[2:])
+	case "cleanup":
+		runCleanup()
 	case "admin":
 		if len(os.Args) < 3 || os.Args[2] != "create" {
 			fmt.Fprintln(os.Stderr, "usage: household admin create --email address")
@@ -68,6 +70,26 @@ func runMigrate(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println("migrations applied")
+}
+
+func runCleanup() {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	if err := store.CleanupExpired(ctx, time.Now().UTC()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println("expired auth data cleaned")
 }
 
 func runAdminCreate(args []string) {

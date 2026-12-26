@@ -58,6 +58,7 @@ func main() {
 	adminService := adminapp.NewService(store, clock.System{})
 	handler := httpadapter.New(cfg, logger, authService, ledgerService, adminService).Handler()
 	server := httpadapter.NewHTTPServer(cfg, handler)
+	startCleanup(ctx, store, logger)
 	go func() {
 		logger.Info("api server started", "addr", cfg.Addr, "env", cfg.AppEnv)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -71,4 +72,28 @@ func main() {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error("api server shutdown failed", "error", err)
 	}
+}
+
+const cleanupInterval = time.Hour
+
+func startCleanup(ctx context.Context, store *postgresadapter.Store, logger *slog.Logger) {
+	run := func() {
+		started := time.Now()
+		if err := store.CleanupExpired(ctx, started); err != nil && ctx.Err() == nil {
+			logger.Error("cleanup failed", "error", err)
+		}
+	}
+	run()
+	go func() {
+		ticker := time.NewTicker(cleanupInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				run()
+			}
+		}
+	}()
 }

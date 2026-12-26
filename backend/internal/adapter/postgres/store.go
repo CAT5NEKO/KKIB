@@ -810,6 +810,30 @@ WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL`,
 	return tx.Commit(ctx)
 }
 
+func (s *Store) CleanupExpired(ctx context.Context, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM proof_replays WHERE expires_at <= @now`, pgx.NamedArgs{"now": now}); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM email_otps WHERE expires_at <= @now`, pgx.NamedArgs{"now": now}); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_challenges WHERE expires_at <= @now`, pgx.NamedArgs{"now": now}); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+DELETE FROM sessions
+WHERE expires_at <= @now OR revoked_at IS NOT NULL OR last_seen_at <= @idle_cutoff`,
+		pgx.NamedArgs{"now": now, "idle_cutoff": now.Add(-auth.SessionIdleTimeout)}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Store) CountRecentOTPs(ctx context.Context, email string, purpose auth.OTPPurpose, since time.Time) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `

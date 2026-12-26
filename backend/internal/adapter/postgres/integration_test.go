@@ -449,3 +449,57 @@ func TestResendOTPWithPostgres(t *testing.T) {
 		t.Fatalf("new OTP verify: %v", err)
 	}
 }
+
+func TestCleanupExpiredWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	service := newAuthService(store, clock, mailer)
+	ctx := context.Background()
+	if _, _, err := service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123"); err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	key, jwk := generateKey(t)
+	login, err := service.LoginStart(ctx, authapp.LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart: %v", err)
+	}
+	result, err := service.LoginVerify(ctx, login.ChallengeID, mailer.last(), "agent", "")
+	if err != nil {
+		t.Fatalf("LoginVerify: %v", err)
+	}
+	proofToken := signProof(t, key, "GET", "https://app.example.com/api/auth/me", clock.now, "cleanup-jti")
+	if _, err := service.Authenticate(ctx, result.SessionID, proofToken, "GET", "https://app.example.com/api/auth/me"); err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	clock.now = clock.now.Add(31 * 24 * time.Hour)
+	if err := store.CleanupExpired(ctx, clock.now); err != nil {
+		t.Fatalf("CleanupExpired: %v", err)
+	}
+	for _, table := range []string{"proof_replays", "email_otps", "auth_challenges", "sessions"} {
+		var count int
+		if err := store.Pool().QueryRow(ctx, "SELECT COUNT(*)::int FROM "+table).Scan(&count); err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		if count != 0 {
+			t.Fatalf("%s count after cleanup = %d", table, count)
+		}
+	}
+	login, err = service.LoginStart(ctx, authapp.LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart fresh: %v", err)
+	}
+	if _, err := service.LoginVerify(ctx, login.ChallengeID, mailer.last(), "agent", ""); err != nil {
+		t.Fatalf("LoginVerify fresh: %v", err)
+	}
+	if err := store.CleanupExpired(ctx, clock.now); err != nil {
+		t.Fatalf("CleanupExpired fresh: %v", err)
+	}
+	var sessionCount int
+	if err := store.Pool().QueryRow(ctx, "SELECT COUNT(*)::int FROM sessions").Scan(&sessionCount); err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	if sessionCount != 1 {
+		t.Fatalf("fresh session count = %d", sessionCount)
+	}
+}

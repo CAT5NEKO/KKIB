@@ -2,7 +2,6 @@ package postgresadapter
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -359,13 +358,6 @@ func (s *Store) DeleteEntry(ctx context.Context, userID string, entryID string) 
 	}
 	if tag.RowsAffected() != 1 {
 		return shared.ErrNotFound
-	}
-	return nil
-}
-
-func (s *Store) cleanupExpired(ctx context.Context, now time.Time) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM proof_replays WHERE expires_at <= @now`, pgx.NamedArgs{"now": now}); err != nil {
-		return err
 	}
 	return nil
 }
