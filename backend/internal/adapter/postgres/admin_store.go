@@ -11,6 +11,8 @@ import (
 	"kkib/backend/internal/domain/shared"
 )
 
+const adminUpdateLockName = "kkib_admin_update_guard"
+
 func (s *Store) ListUsers(ctx context.Context) ([]auth.User, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT id::text, email::text, password_hash, role, status, created_at, updated_at, last_login_at
@@ -37,6 +39,9 @@ func (s *Store) UpdateUser(ctx context.Context, actorID string, targetID string,
 		return auth.User{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(@lock_name))`, pgx.NamedArgs{"lock_name": adminUpdateLockName}); err != nil {
+		return auth.User{}, err
+	}
 	target, err := scanUser(tx.QueryRow(ctx, `
 SELECT id::text, email::text, password_hash, role, status, created_at, updated_at, last_login_at
 FROM users WHERE id = CAST(@id AS uuid) FOR UPDATE`, pgx.NamedArgs{"id": targetID}))
