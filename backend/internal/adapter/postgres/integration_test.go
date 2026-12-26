@@ -185,6 +185,7 @@ func TestAuthFlowWithPostgres(t *testing.T) {
 	if _, err := service.LoginVerify(ctx, login.ChallengeID, "000000", "agent", ""); !errors.Is(err, authapp.ErrInvalidOTP) {
 		t.Fatalf("wrong OTP error = %v", err)
 	}
+	clock.now = clock.now.Add(2 * time.Minute)
 	login, err = service.LoginStart(ctx, authapp.LoginStartInput{Email: "user@example.com", Password: "user password 123", PublicKeyJWK: jwk})
 	if err != nil {
 		t.Fatalf("LoginStart retry: %v", err)

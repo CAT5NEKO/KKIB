@@ -60,6 +60,7 @@ type fakeStore struct {
 	replays        map[string]bool
 	categories     map[string][]category.Seed
 	recoveryHashes map[string][][]byte
+	recentOTPCount int
 }
 
 func newFakeStore() *fakeStore {
@@ -339,6 +340,28 @@ func (s *fakeStore) RevokeAllUserSessionsExcept(_ context.Context, userID string
 	return nil
 }
 
+func (s *fakeStore) CountRecentOTPs(_ context.Context, _ string, _ auth.OTPPurpose, _ time.Time) (int, error) {
+	return s.recentOTPCount, nil
+}
+
+func (s *fakeStore) InvalidatePendingChallenges(_ context.Context, email string, purpose auth.OTPPurpose, now time.Time) error {
+	for id, challenge := range s.challenges {
+		if challenge.Email == email && challenge.Purpose == purpose && challenge.ConsumedAt == nil {
+			consumedAt := now
+			challenge.ConsumedAt = &consumedAt
+			s.challenges[id] = challenge
+		}
+	}
+	for id, otp := range s.otps {
+		if otp.Email == email && otp.Purpose == purpose && otp.ConsumedAt == nil {
+			consumedAt := now
+			otp.ConsumedAt = &consumedAt
+			s.otps[id] = otp
+		}
+	}
+	return nil
+}
+
 func (s *fakeStore) RecordProofJTI(_ context.Context, keyThumbprint string, jti string, _ time.Time) (bool, error) {
 	key := keyThumbprint + ":" + jti
 	if s.replays[key] {
@@ -601,5 +624,18 @@ func TestPasswordResetRevokesSessionsAndConsumesRecoveryCode(t *testing.T) {
 	}
 	if env.mailer.last().purpose != auth.PurposeLogin {
 		t.Fatalf("purpose = %q", env.mailer.last().purpose)
+	}
+}
+
+func TestLoginStartRateLimited(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	if _, _, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123"); err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	env.store.recentOTPCount = 5
+	_, jwk := generateTestKey(t)
+	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk}); !errors.Is(err, ErrOTPRateLimited) {
+		t.Fatalf("LoginStart rate limit error = %v, want ErrOTPRateLimited", err)
 	}
 }

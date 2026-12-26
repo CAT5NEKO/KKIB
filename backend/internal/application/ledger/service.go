@@ -9,8 +9,8 @@ import (
 	"kkib/backend/internal/domain/entry"
 	"kkib/backend/internal/domain/preset"
 	"kkib/backend/internal/domain/shared"
+	"kkib/backend/internal/domain/shared/textnorm"
 	"kkib/backend/internal/platform/id"
-	"kkib/backend/internal/platform/textnorm"
 )
 
 const (

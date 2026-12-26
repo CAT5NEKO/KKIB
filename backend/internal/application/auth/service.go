@@ -10,14 +10,20 @@ import (
 	"kkib/backend/internal/domain/auth"
 	"kkib/backend/internal/domain/category"
 	"kkib/backend/internal/domain/shared"
+	"kkib/backend/internal/domain/shared/textnorm"
 	"kkib/backend/internal/platform/id"
-	"kkib/backend/internal/platform/textnorm"
 )
 
 const (
 	recoveryCodeBytes = 10
 	sessionTokenBytes = 32
 	inviteTokenBytes  = 16
+)
+
+const (
+	otpCooldownWindow = time.Minute
+	otpWindow         = 10 * time.Minute
+	otpWindowLimit    = 5
 )
 
 type Service struct {
@@ -70,6 +76,9 @@ func (s *Service) SignupStart(ctx context.Context, input SignupStartInput) (Sign
 	}
 	inviteHash := s.codes.Hash(normalizeCode(input.InviteCode))
 	now := s.clock.Now()
+	if err := s.ensureOTPAllowed(ctx, email, auth.PurposeSignup, now); err != nil {
+		return SignupStartResult{}, err
+	}
 	invite, err := s.store.GetValidInviteByHash(ctx, inviteHash, now)
 	if errors.Is(err, shared.ErrNotFound) {
 		return SignupStartResult{}, ErrInvalidInvite
@@ -89,6 +98,9 @@ func (s *Service) SignupStart(ctx context.Context, input SignupStartInput) (Sign
 		return SignupStartResult{}, err
 	}
 	now = s.clock.Now()
+	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeSignup, now); err != nil {
+		return SignupStartResult{}, err
+	}
 	expiresAt := now.Add(auth.OTPExpiry)
 	challengeID := id.NewUUID()
 	challenge := auth.AuthChallenge{
@@ -216,11 +228,17 @@ func (s *Service) LoginStart(ctx context.Context, input LoginStartInput) (Challe
 	if err != nil {
 		return ChallengeResponse{}, &shared.ValidationError{Field: "public_key_jwk", Rule: "invalid"}
 	}
+	if err := s.ensureOTPAllowed(ctx, email, auth.PurposeLogin, now); err != nil {
+		return ChallengeResponse{}, err
+	}
 	otp, err := s.tokens.OTP()
 	if err != nil {
 		return ChallengeResponse{}, err
 	}
 	now = s.clock.Now()
+	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeLogin, now); err != nil {
+		return ChallengeResponse{}, err
+	}
 	expiresAt := now.Add(auth.OTPExpiry)
 	challengeID := id.NewUUID()
 	challenge := auth.AuthChallenge{
@@ -330,8 +348,14 @@ func (s *Service) PasswordResetStart(ctx context.Context, emailInput string) (Ch
 	if !user.Active() {
 		return challengeResponse(id.NewUUID()), nil
 	}
+	if err := s.ensureOTPAllowed(ctx, email, auth.PurposeResetPassword, now); err != nil {
+		return ChallengeResponse{}, err
+	}
 	otp, err := s.tokens.OTP()
 	if err != nil {
+		return ChallengeResponse{}, err
+	}
+	if err := s.store.InvalidatePendingChallenges(ctx, email, auth.PurposeResetPassword, now); err != nil {
 		return ChallengeResponse{}, err
 	}
 	expiresAt := now.Add(auth.OTPExpiry)
@@ -475,11 +499,17 @@ func (s *Service) StepUpStart(ctx context.Context, authenticated Authenticated, 
 	if err != nil || !ok {
 		return StepUpStartResult{}, ErrInvalidCredentials
 	}
+	now := s.clock.Now()
+	if err := s.ensureOTPAllowed(ctx, authenticated.User.Email, auth.PurposeReauth, now); err != nil {
+		return StepUpStartResult{}, err
+	}
 	otp, err := s.tokens.OTP()
 	if err != nil {
 		return StepUpStartResult{}, err
 	}
-	now := s.clock.Now()
+	if err := s.store.InvalidatePendingChallenges(ctx, authenticated.User.Email, auth.PurposeReauth, now); err != nil {
+		return StepUpStartResult{}, err
+	}
 	expiresAt := now.Add(auth.OTPExpiry)
 	challengeID := id.NewUUID()
 	challenge := auth.AuthChallenge{
@@ -620,6 +650,24 @@ func (s *Service) CreateInitialAdmin(ctx context.Context, emailInput string, pas
 		return auth.User{}, nil, err
 	}
 	return created, recoveryCodes, nil
+}
+
+func (s *Service) ensureOTPAllowed(ctx context.Context, email string, purpose auth.OTPPurpose, now time.Time) error {
+	cooldownCount, err := s.store.CountRecentOTPs(ctx, email, purpose, now.Add(-otpCooldownWindow))
+	if err != nil {
+		return err
+	}
+	if cooldownCount > 0 {
+		return ErrOTPRateLimited
+	}
+	windowCount, err := s.store.CountRecentOTPs(ctx, email, purpose, now.Add(-otpWindow))
+	if err != nil {
+		return err
+	}
+	if windowCount >= otpWindowLimit {
+		return ErrOTPRateLimited
+	}
+	return nil
 }
 
 func (s *Service) loadChallengeOTP(ctx context.Context, challengeID string, purpose auth.OTPPurpose, now time.Time) (auth.AuthChallenge, auth.EmailOTP, error) {

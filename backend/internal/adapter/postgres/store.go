@@ -118,14 +118,6 @@ func Migrate(ctx context.Context, databaseURL string, migrationsDir string) erro
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		var applied bool
-		err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name = @name)`, pgx.NamedArgs{"name": name}).Scan(&applied)
-		if err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
 		sqlBytes, err := os.ReadFile(filepath.Join(migrationsDir, name))
 		if err != nil {
 			return err
@@ -133,6 +125,20 @@ func Migrate(ctx context.Context, databaseURL string, migrationsDir string) erro
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(@lock_name))`, pgx.NamedArgs{"lock_name": "kkib_schema_migrations"}); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		var applied bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name = @name)`, pgx.NamedArgs{"name": name}).Scan(&applied)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		if applied {
+			_ = tx.Rollback(ctx)
+			continue
 		}
 		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
 			_ = tx.Rollback(ctx)
@@ -754,6 +760,39 @@ UPDATE sessions SET revoked_at = @now, revoked_reason = 'password_reset'
 WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL`,
 		pgx.NamedArgs{"now": params.Now, "user_id": params.UserID})
 	if err != nil {
+		return mapStoreError(err)
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Store) CountRecentOTPs(ctx context.Context, email string, purpose auth.OTPPurpose, since time.Time) (int, error) {
+	var count int
+	err := s.pool.QueryRow(ctx, `
+SELECT COUNT(*)::int FROM email_otps
+WHERE email = CAST(@email AS citext) AND purpose = @purpose AND created_at > @since`,
+		pgx.NamedArgs{"email": email, "purpose": string(purpose), "since": since}).Scan(&count)
+	if err != nil {
+		return 0, mapStoreError(err)
+	}
+	return count, nil
+}
+
+func (s *Store) InvalidatePendingChallenges(ctx context.Context, email string, purpose auth.OTPPurpose, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+UPDATE auth_challenges SET consumed_at = @now
+WHERE email = CAST(@email AS citext) AND purpose = @purpose AND consumed_at IS NULL`,
+		pgx.NamedArgs{"now": now, "email": email, "purpose": string(purpose)}); err != nil {
+		return mapStoreError(err)
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE email_otps SET consumed_at = @now
+WHERE email = CAST(@email AS citext) AND purpose = @purpose AND consumed_at IS NULL`,
+		pgx.NamedArgs{"now": now, "email": email, "purpose": string(purpose)}); err != nil {
 		return mapStoreError(err)
 	}
 	return tx.Commit(ctx)

@@ -108,4 +108,6 @@ type Store interface {
 	RevokeAllUserSessionsExcept(ctx context.Context, userID string, keepSessionID *string, now time.Time, reason string) error
 
 	RecordProofJTI(ctx context.Context, keyThumbprint string, jti string, expiresAt time.Time) (bool, error)
+	CountRecentOTPs(ctx context.Context, email string, purpose auth.OTPPurpose, since time.Time) (int, error)
+	InvalidatePendingChallenges(ctx context.Context, email string, purpose auth.OTPPurpose, now time.Time) error
 }

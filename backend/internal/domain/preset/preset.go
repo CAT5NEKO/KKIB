@@ -5,7 +5,7 @@ import (
 
 	"kkib/backend/internal/domain/entry"
 	"kkib/backend/internal/domain/shared"
-	"kkib/backend/internal/platform/textnorm"
+	"kkib/backend/internal/domain/shared/textnorm"
 )
 
 const MaxTitleLen = 100

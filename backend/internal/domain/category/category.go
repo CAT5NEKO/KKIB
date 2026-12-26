@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"kkib/backend/internal/domain/shared"
-	"kkib/backend/internal/platform/textnorm"
+	"kkib/backend/internal/domain/shared/textnorm"
 )
 
 const MaxNameLen = 30

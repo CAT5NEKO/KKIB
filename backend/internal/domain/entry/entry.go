@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"kkib/backend/internal/domain/shared"
-	"kkib/backend/internal/platform/textnorm"
+	"kkib/backend/internal/domain/shared/textnorm"
 )
 
 const (
