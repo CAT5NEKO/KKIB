@@ -43,6 +43,7 @@ func main() {
 		From:     cfg.SMTPFrom,
 		Username: cfg.SMTPUsername,
 		Password: cfg.SMTPPassword,
+		Timeout:  cfg.SMTPTimeout,
 	}
 	authService := authapp.NewService(
 		store,

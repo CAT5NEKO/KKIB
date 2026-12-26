@@ -5,7 +5,10 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
+
+const defaultSMTPTimeout = 10 * time.Second
 
 var validAppEnvs = []string{"development", "test", "production"}
 
@@ -19,6 +22,7 @@ type Config struct {
 	SMTPFrom     string
 	SMTPUsername string
 	SMTPPassword string
+	SMTPTimeout  time.Duration
 }
 
 func Load() (Config, error) {
@@ -36,6 +40,14 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		SMTPFrom:     getenv("SMTP_FROM"),
 		SMTPUsername: getenv("SMTP_USERNAME"),
 		SMTPPassword: getenv("SMTP_PASSWORD"),
+		SMTPTimeout:  defaultSMTPTimeout,
+	}
+	if rawTimeout := getenv("SMTP_TIMEOUT"); rawTimeout != "" {
+		timeout, err := time.ParseDuration(rawTimeout)
+		if err != nil || timeout <= 0 {
+			return Config{}, fmt.Errorf("invalid SMTP_TIMEOUT: %s", rawTimeout)
+		}
+		cfg.SMTPTimeout = timeout
 	}
 	if !slices.Contains(validAppEnvs, cfg.AppEnv) {
 		return Config{}, fmt.Errorf("invalid APP_ENV: %s", cfg.AppEnv)

@@ -30,6 +30,26 @@ func TestLoadFromAppliesDefaults(t *testing.T) {
 	if cfg.PublicOrigin != "http://127.0.0.1:5173" {
 		t.Fatalf("PublicOrigin = %q", cfg.PublicOrigin)
 	}
+	if cfg.SMTPTimeout != defaultSMTPTimeout {
+		t.Fatalf("SMTPTimeout = %v", cfg.SMTPTimeout)
+	}
+}
+
+func TestLoadFromRejectsInvalidSMTPTimeout(t *testing.T) {
+	env := baseEnv()
+	env["SMTP_TIMEOUT"] = "not-a-duration"
+	if _, err := LoadFrom(func(key string) string { return env[key] }); err == nil {
+		t.Fatal("LoadFrom() error = nil, want error")
+	}
+	env["SMTP_TIMEOUT"] = "0s"
+	if _, err := LoadFrom(func(key string) string { return env[key] }); err == nil {
+		t.Fatal("LoadFrom() zero timeout error = nil")
+	}
+	env["SMTP_TIMEOUT"] = "3s"
+	cfg, err := LoadFrom(func(key string) string { return env[key] })
+	if err != nil || cfg.SMTPTimeout.String() != "3s" {
+		t.Fatalf("SMTPTimeout = %v, err = %v", cfg.SMTPTimeout, err)
+	}
 }
 
 func TestLoadFromRejectsInvalidEnv(t *testing.T) {
