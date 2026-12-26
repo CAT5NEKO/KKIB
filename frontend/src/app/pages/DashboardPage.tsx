@@ -143,7 +143,7 @@ export function DashboardPage() {
     const observer = new ResizeObserver(updateWidth);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [granularity, trendPoints.length]);
+  }, [granularity, trendPoints.length, isLoading]);
 
   useEffect(() => {
     const element = trendViewportRef.current;
@@ -152,7 +152,7 @@ export function DashboardPage() {
     }
     element.scrollLeft = granularity === "year" ? element.scrollWidth : 0;
     updateTrendScrollState();
-  }, [granularity, trendPoints.length, trendViewportWidth]);
+  }, [granularity, trendPoints.length, trendViewportWidth, isLoading]);
 
   function updateTrendScrollState() {
     const element = trendViewportRef.current;
