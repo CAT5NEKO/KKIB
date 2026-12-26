@@ -24,3 +24,15 @@ export async function createEntry(input: EntryInput): Promise<Entry> {
   });
   return response.entry;
 }
+
+export async function updateEntry(entryId: string, input: Partial<EntryInput>): Promise<Entry> {
+  const response = await apiFetch<{ entry: Entry }>(`/api/entries/${encodeURIComponent(entryId)}`, {
+    method: "PATCH",
+    body: input,
+  });
+  return response.entry;
+}
+
+export async function deleteEntry(entryId: string): Promise<void> {
+  await apiFetch(`/api/entries/${encodeURIComponent(entryId)}`, { method: "DELETE" });
+}

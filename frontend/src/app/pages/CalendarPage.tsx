@@ -53,6 +53,7 @@ export function CalendarPage() {
   const [month, setMonth] = useState(initial.month);
   const [selectedDate, setSelectedDate] = useState(initial.date);
   const [formOpen, setFormOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
   const range = monthRange(month);
   const entriesQuery = useQuery({
     queryKey: ["entries", range.from, range.to],
@@ -68,8 +69,9 @@ export function CalendarPage() {
     list.push(item);
     entriesByDate.set(item.spent_on, list);
   }
-  const categoriesById = new Map((categoriesQuery.data ?? []).map((item) => [item.id, item]));
-  const activeCategories = (categoriesQuery.data ?? []).filter(
+  const allCategories = categoriesQuery.data ?? [];
+  const categoriesById = new Map(allCategories.map((item) => [item.id, item]));
+  const activeCategories = allCategories.filter(
     (item): item is Category => item.archived_at === null,
   );
   const cells = buildCells(month);
@@ -178,7 +180,10 @@ export function CalendarPage() {
             <button
               type="button"
               className={styles.primaryButton}
-              onClick={() => setFormOpen(true)}
+              onClick={() => {
+                setEditingEntry(null);
+                setFormOpen(true);
+              }}
             >
               この日に追加
             </button>
@@ -203,17 +208,31 @@ export function CalendarPage() {
                   </span>
                   <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
                   {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => {
+                      setEditingEntry(item);
+                      setFormOpen(true);
+                    }}
+                  >
+                    編集
+                  </button>
                 </li>
               );
             })}
           </ul>
         )}
       </div>
-      {formOpen && activeCategories.length > 0 ? (
+      {formOpen && (editingEntry || activeCategories.length > 0) ? (
         <EntryFormContainer
-          categories={activeCategories}
+          categories={editingEntry ? allCategories : activeCategories}
           initialDate={selectedDate}
-          onClose={() => setFormOpen(false)}
+          entryToEdit={editingEntry ?? undefined}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingEntry(null);
+          }}
         />
       ) : null}
     </section>

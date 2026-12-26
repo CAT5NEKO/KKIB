@@ -6,6 +6,7 @@ import { CategoryDot } from "../../../shared/ui/CategoryDot";
 import styles from "./EntryForm.module.css";
 
 type Props = {
+  dialogTitle: string;
   categories: Category[];
   title: string;
   amount: string;
@@ -16,6 +17,7 @@ type Props = {
   isExcluded: boolean;
   error: string;
   pending: boolean;
+  isEditing: boolean;
   onTitleChange: (value: string) => void;
   onAmountChange: (value: string) => void;
   onRefundChange: (value: boolean) => void;
@@ -24,6 +26,7 @@ type Props = {
   onMemoChange: (value: string) => void;
   onExcludedChange: (value: boolean) => void;
   onSubmit: (event: FormEvent) => void;
+  onDelete: () => void;
   onClose: () => void;
 };
 
@@ -31,8 +34,8 @@ export function EntryFormPresenter(props: Props) {
   const selectedCategory = props.categories.find((item) => item.id === props.categoryId);
   return (
     <div className={styles.overlay} role="presentation">
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-label="新規追加">
-        <h2 className={styles.title}>新規追加</h2>
+      <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={props.dialogTitle}>
+        <h2 className={styles.title}>{props.dialogTitle}</h2>
         <form className={styles.form} onSubmit={props.onSubmit}>
           <label className={styles.field}>
             <span>タイトル</span>
@@ -130,6 +133,12 @@ export function EntryFormPresenter(props: Props) {
           </label>
           {props.error ? <p className={styles.error}>{props.error}</p> : null}
           <div className={styles.actions}>
+            {props.isEditing ? (
+              <button type="button" className={styles.deleteButton} onClick={props.onDelete}>
+                削除
+              </button>
+            ) : null}
+            <span className={styles.actionSpacer} />
             <button type="button" className={styles.secondaryButton} onClick={props.onClose}>
               キャンセル
             </button>

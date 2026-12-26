@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createEntry } from "../../../entities/entry/api";
-import type { Category } from "../../../shared/api/types";
+import { createEntry, deleteEntry, updateEntry } from "../../../entities/entry/api";
+import type { Category, Entry } from "../../../shared/api/types";
 import { parseEntryAmount } from "../amount";
 import { EntryFormPresenter } from "../presenter/EntryFormPresenter";
 
@@ -9,6 +9,7 @@ type Props = {
   categories: Category[];
   onClose: () => void;
   initialDate?: string;
+  entryToEdit?: Entry;
 };
 
 function todayString(): string {
@@ -19,18 +20,33 @@ function todayString(): string {
   return `${year}-${month}-${day}`;
 }
 
-export function EntryFormContainer({ categories, onClose, initialDate }: Props) {
+export function EntryFormContainer({ categories, onClose, initialDate, entryToEdit }: Props) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [isRefund, setIsRefund] = useState(false);
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
-  const [spentOn, setSpentOn] = useState(initialDate ?? todayString);
-  const [memo, setMemo] = useState("");
-  const [isExcluded, setIsExcluded] = useState(false);
+  const isEditing = entryToEdit !== undefined;
+  const [title, setTitle] = useState(entryToEdit?.title ?? "");
+  const [amount, setAmount] = useState(
+    entryToEdit === undefined ? "" : String(Math.abs(entryToEdit.amount)),
+  );
+  const [isRefund, setIsRefund] = useState(entryToEdit !== undefined && entryToEdit.amount < 0);
+  const [categoryId, setCategoryId] = useState(entryToEdit?.category_id ?? categories[0]?.id ?? "");
+  const [spentOn, setSpentOn] = useState(entryToEdit?.spent_on ?? initialDate ?? todayString);
+  const [memo, setMemo] = useState(entryToEdit?.memo ?? "");
+  const [isExcluded, setIsExcluded] = useState(entryToEdit?.is_excluded ?? false);
   const [error, setError] = useState("");
-  const mutation = useMutation({
-    mutationFn: createEntry,
+  const saveMutation = useMutation({
+    mutationFn: async (input: {
+      title: string;
+      amount: number;
+      category_id: string;
+      spent_on: string;
+      memo: string | null;
+      is_excluded: boolean;
+    }) => {
+      if (entryToEdit) {
+        return updateEntry(entryToEdit.id, input);
+      }
+      return createEntry(input);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       await queryClient.invalidateQueries({ queryKey: ["entries"] });
@@ -39,6 +55,23 @@ export function EntryFormContainer({ categories, onClose, initialDate }: Props) 
     },
     onError: (caught) => {
       setError(caught instanceof Error ? caught.message : "保存に失敗しました");
+    },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: () => {
+      if (!entryToEdit) {
+        return Promise.resolve();
+      }
+      return deleteEntry(entryToEdit.id);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["entries"] });
+      await queryClient.invalidateQueries({ queryKey: ["trend"] });
+      onClose();
+    },
+    onError: (caught) => {
+      setError(caught instanceof Error ? caught.message : "削除に失敗しました");
     },
   });
 
@@ -50,7 +83,7 @@ export function EntryFormContainer({ categories, onClose, initialDate }: Props) 
       setError(parsed.message);
       return;
     }
-    mutation.mutate({
+    saveMutation.mutate({
       title,
       amount: parsed.value,
       category_id: categoryId,
@@ -60,8 +93,19 @@ export function EntryFormContainer({ categories, onClose, initialDate }: Props) 
     });
   }
 
+  function handleDelete() {
+    if (!entryToEdit) {
+      return;
+    }
+    if (!window.confirm("この支出を削除しますか？")) {
+      return;
+    }
+    deleteMutation.mutate();
+  }
+
   return (
     <EntryFormPresenter
+      dialogTitle={isEditing ? "編集" : "新規追加"}
       categories={categories}
       title={title}
       amount={amount}
@@ -70,8 +114,9 @@ export function EntryFormContainer({ categories, onClose, initialDate }: Props) 
       spentOn={spentOn}
       memo={memo}
       isExcluded={isExcluded}
+      isEditing={isEditing}
       error={error}
-      pending={mutation.isPending}
+      pending={saveMutation.isPending || deleteMutation.isPending}
       onTitleChange={setTitle}
       onAmountChange={setAmount}
       onRefundChange={setIsRefund}
@@ -80,6 +125,7 @@ export function EntryFormContainer({ categories, onClose, initialDate }: Props) 
       onMemoChange={setMemo}
       onExcludedChange={setIsExcluded}
       onSubmit={handleSubmit}
+      onDelete={handleDelete}
       onClose={onClose}
     />
   );

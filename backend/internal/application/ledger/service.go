@@ -260,7 +260,7 @@ func (s *Service) UpdateEntry(ctx context.Context, userID string, entryID string
 		}
 		item.Amount = *patch.Amount
 	}
-	if patch.CategoryID != nil {
+	if patch.CategoryID != nil && *patch.CategoryID != item.CategoryID {
 		cat, err := s.store.GetCategory(ctx, userID, *patch.CategoryID)
 		if err != nil {
 			return entry.Entry{}, err
