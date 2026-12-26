@@ -52,7 +52,13 @@ async function createDeviceKey(): Promise<DeviceKey> {
     true,
     ["sign", "verify"],
   );
-  const publicJwk = await crypto.subtle.exportKey("jwk", extractablePair.publicKey);
+  const exportedPublicJwk = await crypto.subtle.exportKey("jwk", extractablePair.publicKey);
+  const publicJwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: exportedPublicJwk.x,
+    y: exportedPublicJwk.y,
+  };
   const privateJwk = await crypto.subtle.exportKey("jwk", extractablePair.privateKey);
   const privateKey = await crypto.subtle.importKey(
     "jwk",
