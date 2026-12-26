@@ -127,6 +127,7 @@ type AuthChallenge struct {
 	KeyThumbprint       *string
 	PendingPasswordHash *string
 	SessionID           *string
+	InviteID            *string
 	ExpiresAt           time.Time
 	Attempts            int
 	ConsumedAt          *time.Time
