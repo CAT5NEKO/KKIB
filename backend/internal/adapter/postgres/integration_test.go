@@ -20,6 +20,7 @@ import (
 
 	cryptoadapter "kkib/backend/internal/adapter/crypto"
 	postgresadapter "kkib/backend/internal/adapter/postgres"
+	adminapp "kkib/backend/internal/application/admin"
 	authapp "kkib/backend/internal/application/auth"
 	ledgerapp "kkib/backend/internal/application/ledger"
 	"kkib/backend/internal/domain/auth"
@@ -354,5 +355,48 @@ func TestLedgerFlowWithPostgres(t *testing.T) {
 	}
 	if _, err := ledger.GetEntry(ctx, admin.ID, entryTwo.ID); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("deleted entry lookup error = %v", err)
+	}
+}
+
+func TestAdminFlowWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	authService := newAuthService(store, clock, mailer)
+	adminService := adminapp.NewService(store, clock)
+	ctx := context.Background()
+	admin, _, err := authService.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	users, err := adminService.ListUsers(ctx)
+	if err != nil || len(users) != 1 {
+		t.Fatalf("ListUsers = %d, %v", len(users), err)
+	}
+	disabled := auth.UserStatusDisabled
+	if _, err := adminService.UpdateUser(ctx, admin.ID, admin.ID, nil, &disabled); !errors.Is(err, shared.ErrConflict) {
+		t.Fatalf("self disable error = %v", err)
+	}
+	userRole := auth.RoleUser
+	if _, err := adminService.UpdateUser(ctx, admin.ID, admin.ID, &userRole, nil); !errors.Is(err, shared.ErrConflict) {
+		t.Fatalf("last admin demote error = %v", err)
+	}
+	inviteCode, invite, err := authService.CreateInvite(ctx, admin.ID, nil, auth.RoleUser, clock.now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	invites, err := adminService.ListInvites(ctx)
+	if err != nil || len(invites) != 1 {
+		t.Fatalf("ListInvites = %d, %v", len(invites), err)
+	}
+	if err := adminService.RevokeInvite(ctx, admin.ID, invite.ID); err != nil {
+		t.Fatalf("RevokeInvite: %v", err)
+	}
+	if _, err := authService.SignupStart(ctx, authapp.SignupStartInput{InviteCode: inviteCode, Email: "user@example.com", Password: "user password 123"}); !errors.Is(err, authapp.ErrInvalidInvite) {
+		t.Fatalf("revoked invite signup error = %v", err)
+	}
+	logs, err := adminService.ListAuditLogs(ctx, 100)
+	if err != nil || len(logs) == 0 {
+		t.Fatalf("ListAuditLogs = %d, %v", len(logs), err)
 	}
 }
