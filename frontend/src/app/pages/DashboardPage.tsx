@@ -83,6 +83,7 @@ export function DashboardPage() {
     null,
   );
   const trendViewportRef = useRef<HTMLDivElement>(null);
+  const [trendViewportWidth, setTrendViewportWidth] = useState(0);
   const [canScrollTrendLeft, setCanScrollTrendLeft] = useState(false);
   const [canScrollTrendRight, setCanScrollTrendRight] = useState(false);
   const range = monthRange(month);
@@ -117,8 +118,14 @@ export function DashboardPage() {
   const categoriesById = new Map(allCategories.map((item) => [item.id, item]));
   const trendPoints = trend?.points ?? [];
   const maxTrend = Math.max(1, ...trendPoints.map((point) => Math.abs(point.total_included)));
-  const trendSlotWidth = 48;
-  const trendChartWidth = Math.max(540, trendPoints.length * trendSlotWidth + 20);
+  const trendSlotWidth =
+    granularity === "month" && trendViewportWidth > 0
+      ? Math.min(48, Math.max(20, (trendViewportWidth - 20) / Math.max(1, trendPoints.length)))
+      : 48;
+  const trendChartWidth =
+    granularity === "month" && trendViewportWidth > 0
+      ? Math.max(trendViewportWidth, trendPoints.length * trendSlotWidth + 20)
+      : Math.max(540, trendPoints.length * trendSlotWidth + 20);
   const categoryTotals = dashboard?.categories ?? [];
   const donut = buildDonutSegments(categoryTotals);
   const categorySum = donut.total;
@@ -126,10 +133,26 @@ export function DashboardPage() {
 
   useEffect(() => {
     const element = trendViewportRef.current;
-    if (element) {
-      element.scrollLeft = element.scrollWidth;
+    if (!element) {
+      return;
     }
+    const updateWidth = () => {
+      setTrendViewportWidth(element.clientWidth);
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [granularity, trendPoints.length]);
+
+  useEffect(() => {
+    const element = trendViewportRef.current;
+    if (!element) {
+      return;
+    }
+    element.scrollLeft = granularity === "year" ? element.scrollWidth : 0;
+    updateTrendScrollState();
+  }, [granularity, trendPoints.length, trendViewportWidth]);
 
   function updateTrendScrollState() {
     const element = trendViewportRef.current;
