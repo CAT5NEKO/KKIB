@@ -59,6 +59,9 @@ func (s *Service) CreateCategory(ctx context.Context, userID string, name string
 }
 
 func (s *Service) UpdateCategory(ctx context.Context, userID string, categoryID string, patch CategoryPatch) (category.Category, error) {
+	if err := shared.ValidateUUID("id", categoryID); err != nil {
+		return category.Category{}, err
+	}
 	item, err := s.store.GetCategory(ctx, userID, categoryID)
 	if err != nil {
 		return category.Category{}, err
@@ -94,6 +97,9 @@ func (s *Service) UpdateCategory(ctx context.Context, userID string, categoryID 
 }
 
 func (s *Service) DeleteCategory(ctx context.Context, userID string, categoryID string) error {
+	if err := shared.ValidateUUID("id", categoryID); err != nil {
+		return err
+	}
 	return s.store.DeleteCategory(ctx, userID, categoryID)
 }
 
@@ -127,6 +133,9 @@ func (s *Service) CreatePreset(ctx context.Context, userID string, title string,
 		return preset.Preset{}, err
 	}
 	if defaultCategoryID != nil {
+		if err := shared.ValidateUUID("default_category_id", *defaultCategoryID); err != nil {
+			return preset.Preset{}, err
+		}
 		if err := s.validateActiveCategory(ctx, userID, *defaultCategoryID); err != nil {
 			return preset.Preset{}, err
 		}
@@ -142,6 +151,9 @@ func (s *Service) CreatePreset(ctx context.Context, userID string, title string,
 }
 
 func (s *Service) UpdatePreset(ctx context.Context, userID string, presetID string, patch PresetPatch) (preset.Preset, error) {
+	if err := shared.ValidateUUID("id", presetID); err != nil {
+		return preset.Preset{}, err
+	}
 	item, err := s.store.GetPreset(ctx, userID, presetID)
 	if err != nil {
 		return preset.Preset{}, err
@@ -156,6 +168,9 @@ func (s *Service) UpdatePreset(ctx context.Context, userID string, presetID stri
 	if patch.ClearCategory {
 		item.DefaultCategoryID = nil
 	} else if patch.DefaultCategoryID != nil {
+		if err := shared.ValidateUUID("default_category_id", *patch.DefaultCategoryID); err != nil {
+			return preset.Preset{}, err
+		}
 		if err := s.validateActiveCategory(ctx, userID, *patch.DefaultCategoryID); err != nil {
 			return preset.Preset{}, err
 		}
@@ -216,6 +231,9 @@ func (s *Service) CreateEntry(ctx context.Context, userID string, input EntryInp
 	if err != nil {
 		return entry.Entry{}, err
 	}
+	if err := shared.ValidateUUID("category_id", input.CategoryID); err != nil {
+		return entry.Entry{}, err
+	}
 	cat, err := s.store.GetCategory(ctx, userID, input.CategoryID)
 	if err != nil {
 		return entry.Entry{}, err
@@ -245,6 +263,9 @@ type EntryPatch struct {
 }
 
 func (s *Service) UpdateEntry(ctx context.Context, userID string, entryID string, patch EntryPatch) (entry.Entry, error) {
+	if err := shared.ValidateUUID("id", entryID); err != nil {
+		return entry.Entry{}, err
+	}
 	item, err := s.store.GetEntry(ctx, userID, entryID)
 	if err != nil {
 		return entry.Entry{}, err
@@ -261,6 +282,11 @@ func (s *Service) UpdateEntry(ctx context.Context, userID string, entryID string
 			return entry.Entry{}, err
 		}
 		item.Amount = *patch.Amount
+	}
+	if patch.CategoryID != nil {
+		if err := shared.ValidateUUID("category_id", *patch.CategoryID); err != nil {
+			return entry.Entry{}, err
+		}
 	}
 	if patch.CategoryID != nil && *patch.CategoryID != item.CategoryID {
 		cat, err := s.store.GetCategory(ctx, userID, *patch.CategoryID)
@@ -295,6 +321,9 @@ func (s *Service) UpdateEntry(ctx context.Context, userID string, entryID string
 }
 
 func (s *Service) GetEntry(ctx context.Context, userID string, entryID string) (entry.Entry, error) {
+	if err := shared.ValidateUUID("id", entryID); err != nil {
+		return entry.Entry{}, err
+	}
 	return s.store.GetEntry(ctx, userID, entryID)
 }
 
@@ -303,6 +332,9 @@ func (s *Service) ListEntries(ctx context.Context, userID string, filter EntryFi
 		return EntryPage{}, &shared.ValidationError{Field: "period", Rule: "invalid"}
 	}
 	if filter.CategoryID != "" {
+		if err := shared.ValidateUUID("category_id", filter.CategoryID); err != nil {
+			return EntryPage{}, err
+		}
 		if _, err := s.store.GetCategory(ctx, userID, filter.CategoryID); err != nil {
 			return EntryPage{}, err
 		}
@@ -364,35 +396,23 @@ func decodeEntryCursor(value string) (*EntryCursor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !validUUID(parts[2]) {
+	if !shared.ValidUUID(parts[2]) {
 		return nil, errors.New("invalid cursor id")
 	}
 	return &EntryCursor{SpentOn: spentOn, CreatedAt: createdAt, ID: parts[2]}, nil
 }
 
-func validUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index, char := range value {
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if char != '-' {
-				return false
-			}
-			continue
-		}
-		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
-			return false
-		}
-	}
-	return true
-}
-
 func (s *Service) DeleteEntry(ctx context.Context, userID string, entryID string) error {
+	if err := shared.ValidateUUID("id", entryID); err != nil {
+		return err
+	}
 	return s.store.DeleteEntry(ctx, userID, entryID)
 }
 
 func (s *Service) validateActiveCategory(ctx context.Context, userID string, categoryID string) error {
+	if err := shared.ValidateUUID("default_category_id", categoryID); err != nil {
+		return err
+	}
 	cat, err := s.store.GetCategory(ctx, userID, categoryID)
 	if err != nil {
 		return err
@@ -409,7 +429,7 @@ func validateOrderIDs(ids []string) error {
 	}
 	seen := map[string]bool{}
 	for _, value := range ids {
-		if value == "" || seen[value] {
+		if !shared.ValidUUID(value) || seen[value] {
 			return &shared.ValidationError{Field: "ids", Rule: "invalid"}
 		}
 		seen[value] = true

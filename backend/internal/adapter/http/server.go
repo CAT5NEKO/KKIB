@@ -1,7 +1,9 @@
 package httpadapter
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,6 +11,8 @@ import (
 
 	"kkib/backend/internal/config"
 )
+
+const maxJSONBodyBytes = 64 * 1024
 
 type Server struct {
 	config config.Config
@@ -104,7 +108,21 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func DecodeStrictJSON(reader io.Reader, target any) error {
-	decoder := json.NewDecoder(io.LimitReader(reader, 64*1024))
+	payload, err := io.ReadAll(io.LimitReader(reader, maxJSONBodyBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(payload) > maxJSONBodyBytes {
+		return errors.New("request body too large")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
-	return decoder.Decode(target)
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected trailing JSON")
+	}
+	return nil
 }

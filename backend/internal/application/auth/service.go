@@ -405,6 +405,9 @@ func (s *Service) ListSessions(ctx context.Context, userID string) ([]auth.Sessi
 }
 
 func (s *Service) RevokeUserSession(ctx context.Context, userID string, targetSessionID string) error {
+	if err := shared.ValidateUUID("id", targetSessionID); err != nil {
+		return err
+	}
 	return s.store.RevokeUserSession(ctx, userID, targetSessionID, s.clock.Now(), "revoked_by_user")
 }
 
@@ -507,7 +510,7 @@ func (s *Service) StepUpVerify(ctx context.Context, sessionID string, challengeI
 }
 
 func (s *Service) ResendOTP(ctx context.Context, challengeID string) (ChallengeResponse, error) {
-	if challengeID == "" {
+	if !shared.ValidUUID(challengeID) {
 		return ChallengeResponse{}, ErrInvalidChallenge
 	}
 	now := s.clock.Now()
@@ -690,7 +693,7 @@ func (s *Service) ensureOTPAllowed(ctx context.Context, email string, purpose au
 }
 
 func (s *Service) loadChallengeOTP(ctx context.Context, challengeID string, purpose auth.OTPPurpose, now time.Time) (auth.AuthChallenge, auth.EmailOTP, error) {
-	if challengeID == "" {
+	if !shared.ValidUUID(challengeID) {
 		return auth.AuthChallenge{}, auth.EmailOTP{}, ErrInvalidChallenge
 	}
 	challenge, err := s.store.GetChallengeByID(ctx, challengeID)

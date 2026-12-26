@@ -44,6 +44,9 @@ func (s *Service) ListUsers(ctx context.Context) ([]auth.User, error) {
 }
 
 func (s *Service) UpdateUser(ctx context.Context, actorID string, targetID string, role *auth.Role, status *auth.UserStatus) (auth.User, error) {
+	if err := shared.ValidateUUID("id", targetID); err != nil {
+		return auth.User{}, err
+	}
 	if role != nil && !auth.ValidRole(*role) {
 		return auth.User{}, &shared.ValidationError{Field: "role", Rule: "invalid"}
 	}
@@ -74,6 +77,9 @@ func (s *Service) ListInvites(ctx context.Context) ([]auth.Invite, error) {
 }
 
 func (s *Service) RevokeInvite(ctx context.Context, actorID string, inviteID string) error {
+	if err := shared.ValidateUUID("id", inviteID); err != nil {
+		return err
+	}
 	now := s.clock.Now()
 	if err := s.store.RevokeInvite(ctx, inviteID, now); err != nil {
 		return err

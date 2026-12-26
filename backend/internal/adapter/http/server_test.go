@@ -110,3 +110,23 @@ func TestDecodeStrictJSONRejectsUnknownField(t *testing.T) {
 		t.Fatal("DecodeStrictJSON() error = nil, want error")
 	}
 }
+
+func TestDecodeStrictJSONRejectsTrailingDataAndOversizeBody(t *testing.T) {
+	type payload struct {
+		Title string `json:"title"`
+	}
+	var target payload
+	if err := DecodeStrictJSON(strings.NewReader(`{"title":"食費"}{"title":"外食"}`), &target); err == nil {
+		t.Fatal("trailing JSON error = nil, want error")
+	}
+	huge := `{"title":"` + strings.Repeat("a", maxJSONBodyBytes) + `"}`
+	if err := DecodeStrictJSON(strings.NewReader(huge), &target); err == nil {
+		t.Fatal("oversize body error = nil, want error")
+	}
+	if err := DecodeStrictJSON(strings.NewReader(`{"title":"食費"}`), &target); err != nil {
+		t.Fatalf("valid body error = %v", err)
+	}
+	if target.Title != "食費" {
+		t.Fatalf("target.Title = %q", target.Title)
+	}
+}
