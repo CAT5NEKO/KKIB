@@ -1,0 +1,12 @@
+DROP TABLE audit_logs;
+DROP TABLE entries;
+DROP TABLE title_presets;
+DROP TABLE categories;
+DROP TABLE recovery_codes;
+DROP TABLE proof_replays;
+DROP TABLE email_otps;
+DROP TABLE auth_challenges;
+DROP TABLE sessions;
+DROP TABLE invites;
+DROP TABLE users;
+DROP EXTENSION IF EXISTS citext;
