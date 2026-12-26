@@ -16,7 +16,6 @@ import (
 
 	authapp "kkib/backend/internal/application/auth"
 	"kkib/backend/internal/domain/auth"
-	"kkib/backend/internal/domain/category"
 	"kkib/backend/internal/domain/shared"
 	"kkib/backend/internal/platform/id"
 )
@@ -653,26 +652,4 @@ ON CONFLICT (key_thumbprint, jti) DO NOTHING`,
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
-}
-
-func (s *Store) GetCategory(ctx context.Context, userID string, categoryID string) (category.Category, error) {
-	var result category.Category
-	err := s.pool.QueryRow(ctx, `
-SELECT id::text, user_id::text, name, color, exclude_from_total, sort_order, archived_at, created_at, updated_at
-FROM categories WHERE id = CAST(@id AS uuid) AND user_id = CAST(@user_id AS uuid)`,
-		pgx.NamedArgs{"id": categoryID, "user_id": userID}).Scan(
-		&result.ID,
-		&result.UserID,
-		&result.Name,
-		&result.Color,
-		&result.ExcludeFromTotal,
-		&result.SortOrder,
-		&result.ArchivedAt,
-		&result.CreatedAt,
-		&result.UpdatedAt,
-	)
-	if err != nil {
-		return category.Category{}, mapStoreError(err)
-	}
-	return result, nil
 }

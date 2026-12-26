@@ -15,6 +15,7 @@ import (
 	mailadapter "kkib/backend/internal/adapter/mail"
 	postgresadapter "kkib/backend/internal/adapter/postgres"
 	authapp "kkib/backend/internal/application/auth"
+	ledgerapp "kkib/backend/internal/application/ledger"
 	"kkib/backend/internal/config"
 	"kkib/backend/internal/platform/clock"
 	"kkib/backend/internal/platform/codes"
@@ -52,7 +53,8 @@ func main() {
 		cryptoadapter.ProofVerifier{},
 		cfg.PublicOrigin,
 	)
-	handler := httpadapter.New(cfg, logger, authService).Handler()
+	ledgerService := ledgerapp.NewService(store, clock.System{})
+	handler := httpadapter.New(cfg, logger, authService, ledgerService).Handler()
 	server := httpadapter.NewHTTPServer(cfg, handler)
 	go func() {
 		logger.Info("api server started", "addr", cfg.Addr, "env", cfg.AppEnv)

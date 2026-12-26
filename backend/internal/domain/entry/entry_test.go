@@ -77,9 +77,12 @@ func TestValidateSpentOn(t *testing.T) {
 	}
 }
 
-func TestValidatePeriodAcceptsYearRange(t *testing.T) {
+func TestValidatePeriodAcceptsYearRangeAndSingleDay(t *testing.T) {
 	if err := ValidatePeriod("2026-01-01", "2027-01-01"); err != nil {
 		t.Fatalf("ValidatePeriod() error = %v", err)
+	}
+	if err := ValidatePeriod("2026-01-01", "2026-01-01"); err != nil {
+		t.Fatalf("ValidatePeriod(single day) error = %v", err)
 	}
 }
 

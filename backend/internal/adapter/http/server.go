@@ -14,10 +14,11 @@ type Server struct {
 	config config.Config
 	logger *slog.Logger
 	auth   AuthService
+	ledger LedgerService
 }
 
-func New(cfg config.Config, logger *slog.Logger, authService AuthService) *Server {
-	return &Server{config: cfg, logger: logger, auth: authService}
+func New(cfg config.Config, logger *slog.Logger, authService AuthService, ledgerService LedgerService) *Server {
+	return &Server{config: cfg, logger: logger, auth: authService, ledger: ledgerService}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -31,6 +32,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/me", s.requireOrigin(s.authenticate(s.handleMe)))
 	mux.HandleFunc("POST /api/auth/step-up/start", s.requireOrigin(s.authenticate(s.handleStepUpStart)))
 	mux.HandleFunc("POST /api/auth/step-up/verify", s.requireOrigin(s.authenticate(s.handleStepUpVerify)))
+	mux.HandleFunc("GET /api/categories", s.requireOrigin(s.authenticate(s.handleListCategories)))
+	mux.HandleFunc("POST /api/categories", s.requireOrigin(s.authenticate(s.handleCreateCategory)))
+	mux.HandleFunc("PATCH /api/categories/{id}", s.requireOrigin(s.authenticate(s.handleUpdateCategory)))
+	mux.HandleFunc("DELETE /api/categories/{id}", s.requireOrigin(s.authenticate(s.handleDeleteCategory)))
+	mux.HandleFunc("PUT /api/categories/order", s.requireOrigin(s.authenticate(s.handleReorderCategories)))
+	mux.HandleFunc("GET /api/presets", s.requireOrigin(s.authenticate(s.handleListPresets)))
+	mux.HandleFunc("POST /api/presets", s.requireOrigin(s.authenticate(s.handleCreatePreset)))
+	mux.HandleFunc("PATCH /api/presets/{id}", s.requireOrigin(s.authenticate(s.handleUpdatePreset)))
+	mux.HandleFunc("PUT /api/presets/order", s.requireOrigin(s.authenticate(s.handleReorderPresets)))
+	mux.HandleFunc("GET /api/entries", s.requireOrigin(s.authenticate(s.handleListEntries)))
+	mux.HandleFunc("POST /api/entries", s.requireOrigin(s.authenticate(s.handleCreateEntry)))
+	mux.HandleFunc("GET /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleGetEntry)))
+	mux.HandleFunc("PATCH /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleUpdateEntry)))
+	mux.HandleFunc("DELETE /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleDeleteEntry)))
 	return withSecurityHeaders(mux)
 }
 

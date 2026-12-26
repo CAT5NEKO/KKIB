@@ -104,7 +104,7 @@ func ValidatePeriod(from string, to string) error {
 		return fmt.Errorf("%w: from", ErrInvalidPeriod)
 	}
 	toDate, err := time.Parse(dateLayout, to)
-	if err != nil || !toDate.After(fromDate) {
+	if err != nil || toDate.Before(fromDate) {
 		return fmt.Errorf("%w: to", ErrInvalidPeriod)
 	}
 	if toDate.Sub(fromDate) > 366*24*time.Hour {
