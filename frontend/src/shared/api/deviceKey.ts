@@ -1,4 +1,5 @@
 const databaseName = "kkib-device";
+const databaseVersion = 2;
 const storeName = "keys";
 const recordKey = "device";
 
@@ -9,9 +10,11 @@ export type DeviceKey = {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1);
+    const request = indexedDB.open(databaseName, databaseVersion);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(storeName);
+      if (!request.result.objectStoreNames.contains(storeName)) {
+        request.result.createObjectStore(storeName);
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("indexedDB open failed"));
