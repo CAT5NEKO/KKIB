@@ -1,0 +1,131 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"golang.org/x/term"
+
+	cryptoadapter "kkib/backend/internal/adapter/crypto"
+	postgresadapter "kkib/backend/internal/adapter/postgres"
+	authapp "kkib/backend/internal/application/auth"
+	"kkib/backend/internal/config"
+	"kkib/backend/internal/domain/shared"
+	"kkib/backend/internal/platform/clock"
+	"kkib/backend/internal/platform/codes"
+	"kkib/backend/internal/platform/password"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: household <migrate|admin create>")
+		os.Exit(2)
+	}
+	switch os.Args[1] {
+	case "migrate":
+		runMigrate(os.Args[2:])
+	case "admin":
+		if len(os.Args) < 3 || os.Args[2] != "create" {
+			fmt.Fprintln(os.Stderr, "usage: household admin create --email address")
+			os.Exit(2)
+		}
+		runAdminCreate(os.Args[3:])
+	default:
+		fmt.Fprintln(os.Stderr, "unknown command")
+		os.Exit(2)
+	}
+}
+
+func runMigrate(args []string) {
+	flags := flag.NewFlagSet("migrate", flag.ExitOnError)
+	migrationsDir := flags.String("migrations", "migrations", "migrations directory")
+	_ = flags.Parse(args)
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL is required")
+		os.Exit(1)
+	}
+	if err := postgresadapter.Migrate(context.Background(), databaseURL, *migrationsDir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println("migrations applied")
+}
+
+func runAdminCreate(args []string) {
+	flags := flag.NewFlagSet("admin create", flag.ExitOnError)
+	email := flags.String("email", "", "admin email")
+	_ = flags.Parse(args)
+	if strings.TrimSpace(*email) == "" {
+		fmt.Fprintln(os.Stderr, "--email is required")
+		os.Exit(1)
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprintln(os.Stderr, "password input requires a terminal")
+		os.Exit(1)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	passwordValue, err := readPassword("Password: ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	confirm, err := readPassword("Confirm password: ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if passwordValue != confirm {
+		fmt.Fprintln(os.Stderr, "passwords do not match")
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	service := authapp.NewService(
+		store,
+		password.New(),
+		codes.NewHasher([]byte(cfg.AuthPepper)),
+		nil,
+		clock.System{},
+		codes.Generator{},
+		cryptoadapter.ProofVerifier{},
+		cfg.PublicOrigin,
+	)
+	user, recoveryCodes, err := service.CreateInitialAdmin(ctx, *email, passwordValue)
+	if err != nil {
+		if errors.Is(err, shared.ErrConflict) {
+			fmt.Fprintln(os.Stderr, "admin already exists")
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Printf("created admin: %s\n", user.Email)
+	fmt.Println("recovery codes:")
+	for _, code := range recoveryCodes {
+		fmt.Println(code)
+	}
+}
+
+func readPassword(prompt string) (string, error) {
+	fmt.Fprint(os.Stderr, prompt)
+	value, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", err
+	}
+	return string(value), nil
+}
