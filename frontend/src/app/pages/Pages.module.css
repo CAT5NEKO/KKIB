@@ -161,6 +161,7 @@
 
 .chart {
   width: 100%;
+  max-width: 560px;
   height: auto;
   margin-top: var(--space-3);
 }

@@ -14,12 +14,14 @@ import (
 	cryptoadapter "kkib/backend/internal/adapter/crypto"
 	postgresadapter "kkib/backend/internal/adapter/postgres"
 	authapp "kkib/backend/internal/application/auth"
+	ledgerapp "kkib/backend/internal/application/ledger"
 	"kkib/backend/internal/config"
 	"kkib/backend/internal/domain/auth"
 	"kkib/backend/internal/domain/shared"
 	"kkib/backend/internal/platform/clock"
 	"kkib/backend/internal/platform/codes"
 	"kkib/backend/internal/platform/password"
+	"kkib/backend/internal/seed"
 )
 
 func main() {
@@ -36,6 +38,8 @@ func main() {
 			os.Exit(2)
 		}
 		runAdminCreate(os.Args[3:])
+	case "seed-1999":
+		runSeed1999(os.Args[2:])
 	case "invite":
 		if len(os.Args) < 3 || os.Args[2] != "create" {
 			fmt.Fprintln(os.Stderr, "usage: household invite create --created-by id [--email address] [--days 7] [--role user]")
@@ -176,6 +180,49 @@ func runInviteCreate(args []string) {
 	}
 	fmt.Printf("invite code: %s\n", code)
 	fmt.Printf("expires at: %s\n", invite.ExpiresAt.Format(time.RFC3339))
+}
+
+func runSeed1999(args []string) {
+	flags := flag.NewFlagSet("seed-1999", flag.ExitOnError)
+	email := flags.String("email", "", "target user email")
+	_ = flags.Parse(args)
+	appEnv := os.Getenv("APP_ENV")
+	if appEnv != "development" && appEnv != "test" {
+		fmt.Fprintln(os.Stderr, "seed-1999 is only allowed in development or test")
+		os.Exit(1)
+	}
+	if strings.TrimSpace(*email) == "" {
+		fmt.Fprintln(os.Stderr, "--email is required")
+		os.Exit(1)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	user, err := store.GetUserByEmail(ctx, strings.ToLower(strings.TrimSpace(*email)))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ledger := ledgerapp.NewService(store, clock.System{})
+	inserted, err := seed.Seed1999(ctx, user.ID, ledger)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if inserted == 0 {
+		fmt.Println("1999 data already exists or nothing inserted")
+		return
+	}
+	fmt.Printf("inserted %d entries for 1999\n", inserted)
 }
 
 func readPassword(prompt string) (string, error) {

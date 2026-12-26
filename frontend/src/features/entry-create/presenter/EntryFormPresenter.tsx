@@ -110,12 +110,15 @@ export function EntryFormPresenter(props: Props) {
           </div>
           <label className={styles.field}>
             <span>メモ（任意）</span>
-            <input
-              type="text"
+            <textarea
               value={props.memo}
               onChange={(event) => props.onMemoChange(event.target.value)}
               maxLength={MAX_MEMO_LENGTH}
+              rows={6}
             />
+            <span className={styles.counter}>
+              {props.memo.length}/{MAX_MEMO_LENGTH}
+            </span>
           </label>
           <label className={styles.checkbox}>
             <input

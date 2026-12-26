@@ -9,6 +9,16 @@ import { EntryFormContainer } from "../../features/entry-create/container/EntryF
 import { currentMonth, formatYen, monthRange } from "../../shared/lib/format";
 import styles from "./Pages.module.css";
 
+function formatTrendLabel(label: string, granularity: "month" | "year") {
+  if (granularity === "month") {
+    const parts = label.split("-");
+    if (parts.length === 2) {
+      return `${Number(parts[1])}月`;
+    }
+  }
+  return `${label}年`;
+}
+
 function getTodayLabel() {
   return new Intl.DateTimeFormat("ja-JP", {
     year: "numeric",
@@ -124,8 +134,8 @@ export function DashboardPage() {
                   <title>
                     {point.label}: {formatYen(point.total_included)}
                   </title>
-                  <text x={10 + index * width + width / 2} y={114} textAnchor="middle" fontSize="7">
-                    {point.label}
+                  <text x={10 + index * width + width / 2} y={115} textAnchor="middle" fontSize="6">
+                    {formatTrendLabel(point.label, granularity)}
                   </text>
                 </g>
               );
