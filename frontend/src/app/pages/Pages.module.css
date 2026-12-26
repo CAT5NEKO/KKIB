@@ -494,15 +494,18 @@
 .dayEntryRow,
 .recentRow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border);
 }
 
+.recentRow {
+  grid-template-columns: 44px minmax(0, 1fr) 90px 40px;
+}
+
 .dayEntryRow {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) 90px 40px 64px;
 }
 
 .dayEntryRow:last-child,
@@ -542,6 +545,41 @@
   font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
+  text-align: right;
+}
+
+.recentBadgeSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+}
+
+.rowActionButton {
+  width: 64px;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 480px) {
+  .recentRow {
+    grid-template-columns: 38px minmax(0, 1fr) 78px 34px;
+    gap: var(--space-2);
+  }
+
+  .dayEntryRow {
+    grid-template-columns: minmax(0, 1fr) 78px 34px 56px;
+    gap: var(--space-2);
+  }
+
+  .recentAmount {
+    font-size: 0.82rem;
+  }
+
+  .rowActionButton {
+    width: 56px;
+  }
 }
 
 @media (min-width: 720px) {

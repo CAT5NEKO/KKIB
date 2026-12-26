@@ -207,10 +207,12 @@ export function CalendarPage() {
                     ) : null}
                   </span>
                   <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
-                  {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
+                  <span className={styles.recentBadgeSlot}>
+                    {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
+                  </span>
                   <button
                     type="button"
-                    className={styles.secondaryButton}
+                    className={`${styles.secondaryButton} ${styles.rowActionButton}`}
                     onClick={() => {
                       setEditingEntry(item);
                       setFormOpen(true);
