@@ -38,6 +38,34 @@ func TestHealth(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("Cache-Control = %q", rec.Header().Get("Cache-Control"))
 	}
+	if rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("X-Frame-Options = %q", rec.Header().Get("X-Frame-Options"))
+	}
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("Content-Security-Policy = %q", rec.Header().Get("Content-Security-Policy"))
+	}
+	if !strings.Contains(rec.Header().Get("X-Robots-Tag"), "noarchive") {
+		t.Fatalf("X-Robots-Tag = %q", rec.Header().Get("X-Robots-Tag"))
+	}
+}
+
+func TestRecoveryReturnsGenericError(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := withSecurityHeaders(withRecovery(logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		panic("sensitive internal detail")
+	})))
+	req := httptest.NewRequest(http.MethodGet, "/panic", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "sensitive internal detail") {
+		t.Fatalf("body leaked panic detail: %s", rec.Body.String())
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control = %q", rec.Header().Get("Cache-Control"))
+	}
 }
 
 func TestHealthRejectsPost(t *testing.T) {

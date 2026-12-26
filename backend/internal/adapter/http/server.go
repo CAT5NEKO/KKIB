@@ -12,7 +12,14 @@ import (
 	"kkib/backend/internal/config"
 )
 
-const maxJSONBodyBytes = 64 * 1024
+const (
+	maxJSONBodyBytes       = 64 * 1024
+	maxHeaderBytes         = 64 * 1024
+	serverReadHeaderTimeout = 5 * time.Second
+	serverReadTimeout       = 15 * time.Second
+	serverWriteTimeout      = 15 * time.Second
+	serverIdleTimeout       = 60 * time.Second
+)
 
 type Server struct {
 	config config.Config
@@ -67,7 +74,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/invites", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminCreateInvite))))
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminRevokeInvite))))
 	mux.HandleFunc("GET /api/admin/audit-logs", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminAuditLogs))))
-	return withSecurityHeaders(s.rejectCrawlers(mux))
+	return withSecurityHeaders(withRecovery(s.logger, s.rejectCrawlers(mux)))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -84,10 +91,11 @@ func NewHTTPServer(cfg config.Config, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: serverReadHeaderTimeout,
+		ReadTimeout:       serverReadTimeout,
+		WriteTimeout:      serverWriteTimeout,
+		IdleTimeout:       serverIdleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 	}
 }
 
@@ -95,7 +103,11 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate")
 		next.ServeHTTP(w, r)
 	})
