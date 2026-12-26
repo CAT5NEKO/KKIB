@@ -6,7 +6,7 @@ import (
 )
 
 func TestGenerateOTPIsSixDigits(t *testing.T) {
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		otp, err := GenerateOTP()
 		if err != nil {
 			t.Fatalf("GenerateOTP() error = %v", err)

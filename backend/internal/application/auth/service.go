@@ -719,7 +719,7 @@ func (s *Service) loadChallengeOTP(ctx context.Context, challengeID string, purp
 func (s *Service) generateRecoveryCodes() ([]string, [][]byte, error) {
 	codes := make([]string, 0, auth.RecoveryCodeCount)
 	hashes := make([][]byte, 0, auth.RecoveryCodeCount)
-	for i := 0; i < auth.RecoveryCodeCount; i++ {
+	for range auth.RecoveryCodeCount {
 		token, err := s.tokens.Token(recoveryCodeBytes)
 		if err != nil {
 			return nil, nil, err

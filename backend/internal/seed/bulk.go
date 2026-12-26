@@ -56,7 +56,7 @@ func GenerateBulkEntries(fromYear int, toYear int, perMonth int, seedValue int64
 				SpentOn:    fmt.Sprintf("%04d-%02d-%02d", year, month, 1),
 				IsExcluded: true,
 			})
-			for index := 0; index < perMonth; index++ {
+			for range perMonth {
 				candidate := bulkTemplates[rng.Intn(len(bulkTemplates))]
 				if year < candidate.minYear || year > candidate.maxYear {
 					continue

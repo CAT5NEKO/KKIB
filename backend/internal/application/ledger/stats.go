@@ -85,7 +85,7 @@ func (s *Service) Trend(ctx context.Context, userID string, granularity string) 
 		byLabel[point.Label] = point
 	}
 	points := make([]stats.TrendPoint, 0, 12)
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		label := start.AddDate(0, i, 0).Format("2006-01")
 		if point, ok := byLabel[label]; ok {
 			points = append(points, point)
