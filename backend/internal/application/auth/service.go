@@ -314,6 +314,95 @@ func (s *Service) LoginVerify(ctx context.Context, challengeID string, otp strin
 	return LoginResult{User: user, Session: created, SessionID: rawSID}, nil
 }
 
+func (s *Service) PasswordResetStart(ctx context.Context, emailInput string) (ChallengeResponse, error) {
+	email, err := normalizeEmail(emailInput)
+	if err != nil {
+		return ChallengeResponse{}, err
+	}
+	now := s.clock.Now()
+	user, err := s.store.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return challengeResponse(id.NewUUID()), nil
+		}
+		return ChallengeResponse{}, err
+	}
+	if !user.Active() {
+		return challengeResponse(id.NewUUID()), nil
+	}
+	otp, err := s.tokens.OTP()
+	if err != nil {
+		return ChallengeResponse{}, err
+	}
+	expiresAt := now.Add(auth.OTPExpiry)
+	challengeID := id.NewUUID()
+	if err := s.store.CreateChallenge(ctx, auth.AuthChallenge{
+		ID:        challengeID,
+		Email:     email,
+		UserID:    &user.ID,
+		Purpose:   auth.PurposeResetPassword,
+		ExpiresAt: expiresAt,
+		CreatedAt: now,
+	}); err != nil {
+		return ChallengeResponse{}, err
+	}
+	if err := s.store.CreateEmailOTP(ctx, auth.EmailOTP{
+		ID:          id.NewUUID(),
+		Email:       email,
+		UserID:      &user.ID,
+		Purpose:     auth.PurposeResetPassword,
+		CodeHash:    s.codes.Hash(otp),
+		ExpiresAt:   expiresAt,
+		CreatedAt:   now,
+		ChallengeID: &challengeID,
+	}); err != nil {
+		return ChallengeResponse{}, err
+	}
+	if err := s.mailer.SendOTP(ctx, email, auth.PurposeResetPassword, otp, expiresAt); err != nil {
+		return ChallengeResponse{}, err
+	}
+	return challengeResponse(challengeID), nil
+}
+
+func (s *Service) PasswordResetComplete(ctx context.Context, challengeID string, otp string, recoveryCode string, newPassword string) error {
+	if !validOTPFormat(otp) {
+		return ErrInvalidOTP
+	}
+	if err := auth.ValidatePassword(newPassword); err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	challenge, otpRecord, err := s.loadChallengeOTP(ctx, challengeID, auth.PurposeResetPassword, now)
+	if err != nil {
+		return err
+	}
+	if challenge.UserID == nil {
+		return ErrInvalidChallenge
+	}
+	if !s.codes.Equal(otpRecord.CodeHash, otp) {
+		if _, err := s.store.IncrementOTPAttempts(ctx, challenge.ID, otpRecord.ID, now); err != nil {
+			return err
+		}
+		return ErrInvalidOTP
+	}
+	normalizedCode := normalizeCode(recoveryCode)
+	if normalizedCode == "" {
+		return ErrInvalidRecovery
+	}
+	newHash, err := s.passwords.Hash(newPassword)
+	if err != nil {
+		return err
+	}
+	return s.store.CompletePasswordReset(ctx, CompletePasswordResetParams{
+		ChallengeID:     challenge.ID,
+		OTPID:           otpRecord.ID,
+		UserID:          *challenge.UserID,
+		RecoveryHash:    s.codes.Hash(normalizedCode),
+		NewPasswordHash: newHash,
+		Now:             now,
+	})
+}
+
 type Authenticated struct {
 	User    auth.User
 	Session auth.Session

@@ -72,6 +72,15 @@ type CompleteStepUpParams struct {
 	ElevatedTo  time.Time
 }
 
+type CompletePasswordResetParams struct {
+	ChallengeID     string
+	OTPID           string
+	UserID          string
+	RecoveryHash    []byte
+	NewPasswordHash string
+	Now             time.Time
+}
+
 type Store interface {
 	GetUserByEmail(ctx context.Context, email string) (auth.User, error)
 	GetUserByID(ctx context.Context, id string) (auth.User, error)
@@ -89,6 +98,7 @@ type Store interface {
 	IncrementOTPAttempts(ctx context.Context, challengeID string, otpID string, now time.Time) (int, error)
 	CompleteLogin(ctx context.Context, params CompleteLoginParams) (auth.Session, error)
 	CompleteStepUp(ctx context.Context, params CompleteStepUpParams) error
+	CompletePasswordReset(ctx context.Context, params CompletePasswordResetParams) error
 
 	GetSessionBySIDHash(ctx context.Context, sidHash []byte) (auth.Session, error)
 	TouchSession(ctx context.Context, id string, now time.Time) error

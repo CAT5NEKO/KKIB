@@ -28,6 +28,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/signup/verify", s.requireOrigin(s.handleSignupVerify))
 	mux.HandleFunc("POST /api/auth/login/start", s.requireOrigin(s.handleLoginStart))
 	mux.HandleFunc("POST /api/auth/login/verify", s.requireOrigin(s.handleLoginVerify))
+	mux.HandleFunc("POST /api/auth/password/reset/start", s.requireOrigin(s.handlePasswordResetStart))
+	mux.HandleFunc("POST /api/auth/password/reset/complete", s.requireOrigin(s.handlePasswordResetComplete))
 	mux.HandleFunc("POST /api/auth/logout", s.requireOrigin(s.authenticate(s.handleLogout)))
 	mux.HandleFunc("GET /api/auth/me", s.requireOrigin(s.authenticate(s.handleMe)))
 	mux.HandleFunc("POST /api/auth/step-up/start", s.requireOrigin(s.authenticate(s.handleStepUpStart)))

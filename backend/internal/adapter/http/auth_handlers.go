@@ -25,6 +25,8 @@ type AuthService interface {
 	RevokeUserSession(ctx context.Context, userID string, targetSessionID string) error
 	RevokeOtherSessions(ctx context.Context, userID string, currentSessionID string) error
 	RevokeAllSessions(ctx context.Context, userID string) error
+	PasswordResetStart(ctx context.Context, email string) (authapp.ChallengeResponse, error)
+	PasswordResetComplete(ctx context.Context, challengeID string, otp string, recoveryCode string, newPassword string) error
 }
 
 type signupStartRequest struct {
@@ -301,4 +303,42 @@ func (s *Server) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request)
 	}
 	clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type passwordResetStartRequest struct {
+	Email string `json:"email"`
+}
+
+type passwordResetCompleteRequest struct {
+	ChallengeID  string `json:"challenge_id"`
+	OTP          string `json:"otp"`
+	RecoveryCode string `json:"recovery_code"`
+	NewPassword  string `json:"new_password"`
+}
+
+func (s *Server) handlePasswordResetStart(w http.ResponseWriter, r *http.Request) {
+	var req passwordResetStartRequest
+	if err := DecodeStrictJSON(r.Body, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "validation_failed", "入力内容を確認してください", nil)
+		return
+	}
+	result, err := s.auth.PasswordResetStart(r.Context(), req.Email)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, challengeJSON(result))
+}
+
+func (s *Server) handlePasswordResetComplete(w http.ResponseWriter, r *http.Request) {
+	var req passwordResetCompleteRequest
+	if err := DecodeStrictJSON(r.Body, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "validation_failed", "入力内容を確認してください", nil)
+		return
+	}
+	if err := s.auth.PasswordResetComplete(r.Context(), req.ChallengeID, req.OTP, req.RecoveryCode, req.NewPassword); err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }

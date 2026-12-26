@@ -709,3 +709,52 @@ WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL
 		pgx.NamedArgs{"now": now, "reason": reason, "user_id": userID, "keep_session_id": keep})
 	return mapStoreError(err)
 }
+
+func (s *Store) CompletePasswordReset(ctx context.Context, params authapp.CompletePasswordResetParams) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
+UPDATE auth_challenges SET consumed_at = @now
+WHERE id = CAST(@id AS uuid) AND user_id = CAST(@user_id AS uuid) AND purpose = 'reset_password' AND consumed_at IS NULL`,
+		pgx.NamedArgs{"now": params.Now, "id": params.ChallengeID, "user_id": params.UserID})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return shared.ErrConflict
+	}
+	tag, err = tx.Exec(ctx, `UPDATE email_otps SET consumed_at = @now WHERE id = CAST(@id AS uuid) AND consumed_at IS NULL`,
+		pgx.NamedArgs{"now": params.Now, "id": params.OTPID})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return shared.ErrConflict
+	}
+	tag, err = tx.Exec(ctx, `
+UPDATE recovery_codes SET used_at = @now
+WHERE user_id = CAST(@user_id AS uuid) AND code_hash = @code_hash AND used_at IS NULL`,
+		pgx.NamedArgs{"now": params.Now, "user_id": params.UserID, "code_hash": params.RecoveryHash})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return authapp.ErrInvalidRecovery
+	}
+	_, err = tx.Exec(ctx, `UPDATE users SET password_hash = @password_hash, updated_at = @now WHERE id = CAST(@id AS uuid)`,
+		pgx.NamedArgs{"password_hash": params.NewPasswordHash, "now": params.Now, "id": params.UserID})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	_, err = tx.Exec(ctx, `
+UPDATE sessions SET revoked_at = @now, revoked_reason = 'password_reset'
+WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL`,
+		pgx.NamedArgs{"now": params.Now, "user_id": params.UserID})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	return tx.Commit(ctx)
+}

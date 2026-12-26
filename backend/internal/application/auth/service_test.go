@@ -239,6 +239,43 @@ func (s *fakeStore) CompleteStepUp(_ context.Context, params CompleteStepUpParam
 	return nil
 }
 
+func (s *fakeStore) CompletePasswordReset(_ context.Context, params CompletePasswordResetParams) error {
+	challenge, ok := s.challenges[params.ChallengeID]
+	if !ok || challenge.ConsumedAt != nil {
+		return shared.ErrConflict
+	}
+	otp := s.otps[params.OTPID]
+	if otp.ConsumedAt != nil {
+		return shared.ErrConflict
+	}
+	matched := false
+	for index, hash := range s.recoveryHashes[params.UserID] {
+		if string(hash) == string(params.RecoveryHash) {
+			matched = true
+			s.recoveryHashes[params.UserID] = append(s.recoveryHashes[params.UserID][:index], s.recoveryHashes[params.UserID][index+1:]...)
+			break
+		}
+	}
+	if !matched {
+		return ErrInvalidRecovery
+	}
+	now := params.Now
+	challenge.ConsumedAt = &now
+	otp.ConsumedAt = &now
+	s.challenges[challenge.ID] = challenge
+	s.otps[otp.ID] = otp
+	user := s.users[params.UserID]
+	user.PasswordHash = params.NewPasswordHash
+	s.users[params.UserID] = user
+	for id, session := range s.sessions {
+		if session.UserID == params.UserID && session.RevokedAt == nil {
+			session.RevokedAt = &now
+			s.sessions[id] = session
+		}
+	}
+	return nil
+}
+
 func (s *fakeStore) GetSessionBySIDHash(_ context.Context, sidHash []byte) (auth.Session, error) {
 	id, ok := s.sessionHashes[string(sidHash)]
 	if !ok {
@@ -514,4 +551,55 @@ func (testProofVerifier) Verify(token string, method string, expectedURL string,
 
 func (testProofVerifier) Thumbprint(rawJWK []byte) (string, error) {
 	return proof.Thumbprint(rawJWK)
+}
+
+func TestPasswordResetRevokesSessionsAndConsumesRecoveryCode(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	admin, recoveryCodes, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	_, jwk := generateTestKey(t)
+	login, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart() error = %v", err)
+	}
+	loginOTP := env.mailer.last().code
+	session, err := env.service.LoginVerify(ctx, login.ChallengeID, loginOTP, "agent", "")
+	if err != nil {
+		t.Fatalf("LoginVerify() error = %v", err)
+	}
+	reset, err := env.service.PasswordResetStart(ctx, admin.Email)
+	if err != nil {
+		t.Fatalf("PasswordResetStart() error = %v", err)
+	}
+	resetOTP := env.mailer.last().code
+	if err := env.service.PasswordResetComplete(ctx, reset.ChallengeID, resetOTP, recoveryCodes[0], "new admin password 123"); err != nil {
+		t.Fatalf("PasswordResetComplete() error = %v", err)
+	}
+	stored := env.store.sessions[session.Session.ID]
+	if stored.RevokedAt == nil {
+		t.Fatal("session was not revoked after password reset")
+	}
+	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "admin password 123", PublicKeyJWK: jwk}); err != nil {
+		t.Fatalf("LoginStart(old password) error = %v", err)
+	}
+	resetAgain, err := env.service.PasswordResetStart(ctx, admin.Email)
+	if err != nil {
+		t.Fatalf("PasswordResetStart(again) error = %v", err)
+	}
+	if err := env.service.PasswordResetComplete(ctx, resetAgain.ChallengeID, env.mailer.last().code, recoveryCodes[0], "another admin password 123"); !errors.Is(err, ErrInvalidRecovery) {
+		t.Fatalf("reuse recovery code error = %v, want ErrInvalidRecovery", err)
+	}
+	loginNew, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "new admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart(new password) error = %v", err)
+	}
+	if loginNew.ChallengeID == "" {
+		t.Fatal("new password login challenge missing")
+	}
+	if env.mailer.last().purpose != auth.PurposeLogin {
+		t.Fatalf("purpose = %q", env.mailer.last().purpose)
+	}
 }
