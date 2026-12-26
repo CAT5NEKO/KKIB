@@ -73,7 +73,11 @@ export function DashboardPage() {
   const [month] = useState(currentMonth);
   const [granularity, setGranularity] = useState<"month" | "year">("month");
   const [formOpen, setFormOpen] = useState(false);
-  const [hoveredTrend, setHoveredTrend] = useState<{ label: string; amount: number } | null>(null);
+  const [hoveredTrend, setHoveredTrend] = useState<{
+    label: string;
+    amount: number;
+    index: number;
+  } | null>(null);
   const [hoveredCategory, setHoveredCategory] = useState<{ name: string; amount: number } | null>(
     null,
   );
@@ -212,10 +216,8 @@ export function DashboardPage() {
               </div>
             </div>
           </div>
-          <p className={styles.chartReadout} aria-live="polite">
-            {hoveredTrend
-              ? `${hoveredTrend.label}: ${formatYen(hoveredTrend.amount)}`
-              : "棒にカーソルを合わせると金額を表示します"}
+          <p className={styles.srOnly} aria-live="polite">
+            {hoveredTrend ? `${hoveredTrend.label}: ${formatYen(hoveredTrend.amount)}` : ""}
           </p>
           {trendPoints.length > 0 ? (
             <div
@@ -251,6 +253,7 @@ export function DashboardPage() {
                           setHoveredTrend({
                             label: formatTrendLabel(point.label, granularity),
                             amount: point.total_included,
+                            index,
                           })
                         }
                         onMouseLeave={() => setHoveredTrend(null)}
@@ -270,6 +273,50 @@ export function DashboardPage() {
                     </g>
                   );
                 })}
+                <g pointerEvents="none">
+                  {hoveredTrend
+                    ? (() => {
+                        const point = trendPoints[hoveredTrend.index];
+                        if (!point) {
+                          return null;
+                        }
+                        const barHeight = Math.max(
+                          (Math.abs(point.total_included) / maxTrend) * 112,
+                          2,
+                        );
+                        const tooltipText = `${hoveredTrend.label}: ${formatYen(hoveredTrend.amount)}`;
+                        const boxWidth = Math.max(96, tooltipText.length * 9 + 20);
+                        const rawCenter =
+                          10 + hoveredTrend.index * trendSlotWidth + trendSlotWidth / 2;
+                        const center = Math.min(
+                          Math.max(rawCenter, boxWidth / 2 + 4),
+                          trendChartWidth - boxWidth / 2 - 4,
+                        );
+                        const top = Math.max(4, 142 - barHeight - 30);
+                        return (
+                          <>
+                            <rect
+                              x={center - boxWidth / 2}
+                              y={top}
+                              width={boxWidth}
+                              height={22}
+                              rx={4}
+                              fill="#111827"
+                            />
+                            <text
+                              x={center}
+                              y={top + 15}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#ffffff"
+                            >
+                              {tooltipText}
+                            </text>
+                          </>
+                        );
+                      })()
+                    : null}
+                </g>
               </svg>
             </div>
           ) : (
