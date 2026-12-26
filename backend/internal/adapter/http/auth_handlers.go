@@ -27,6 +27,7 @@ type AuthService interface {
 	RevokeAllSessions(ctx context.Context, userID string) error
 	PasswordResetStart(ctx context.Context, email string) (authapp.ChallengeResponse, error)
 	PasswordResetComplete(ctx context.Context, challengeID string, otp string, recoveryCode string, newPassword string) error
+	CreateInvite(ctx context.Context, createdBy string, email *string, role auth.Role, expiresAt time.Time) (string, auth.Invite, error)
 }
 
 type signupStartRequest struct {

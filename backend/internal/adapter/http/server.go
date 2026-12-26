@@ -15,10 +15,11 @@ type Server struct {
 	logger *slog.Logger
 	auth   AuthService
 	ledger LedgerService
+	admin  AdminService
 }
 
-func New(cfg config.Config, logger *slog.Logger, authService AuthService, ledgerService LedgerService) *Server {
-	return &Server{config: cfg, logger: logger, auth: authService, ledger: ledgerService}
+func New(cfg config.Config, logger *slog.Logger, authService AuthService, ledgerService LedgerService, adminService AdminService) *Server {
+	return &Server{config: cfg, logger: logger, auth: authService, ledger: ledgerService, admin: adminService}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -54,6 +55,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/entries/{id}", s.requireOrigin(s.authenticate(s.handleDeleteEntry)))
 	mux.HandleFunc("GET /api/dashboard", s.requireOrigin(s.authenticate(s.handleDashboard)))
 	mux.HandleFunc("GET /api/stats/trend", s.requireOrigin(s.authenticate(s.handleTrend)))
+	mux.HandleFunc("GET /api/admin/users", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminListUsers))))
+	mux.HandleFunc("PATCH /api/admin/users/{id}", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminUpdateUser))))
+	mux.HandleFunc("GET /api/admin/invites", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminListInvites))))
+	mux.HandleFunc("POST /api/admin/invites", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminCreateInvite))))
+	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminRevokeInvite))))
+	mux.HandleFunc("GET /api/admin/audit-logs", s.requireOrigin(s.authenticate(s.requireAdmin(s.handleAdminAuditLogs))))
 	return withSecurityHeaders(mux)
 }
 

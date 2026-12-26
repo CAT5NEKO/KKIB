@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { IconBookmark, IconCategory, IconShieldLock } from "@tabler/icons-react";
+import { IconBookmark, IconCategory, IconShieldLock, IconUsers } from "@tabler/icons-react";
 import {
+  fetchMe,
   listSessions,
   logout,
   revokeAllSessions,
@@ -10,12 +11,13 @@ import {
   revokeSession,
 } from "../../entities/session/api";
 import { ApiError } from "../../shared/api/client";
+import { AdminManager } from "../../features/admin-manage/container/AdminManager";
 import { CategoryManager } from "../../features/category-manage/container/CategoryManager";
 import { PresetManager } from "../../features/preset-manage/container/PresetManager";
 import { StepUpDialog } from "../../features/auth-step-up/StepUpDialog";
 import styles from "./Pages.module.css";
 
-type SettingsTab = "categories" | "presets" | "security";
+type SettingsTab = "categories" | "presets" | "security" | "admin";
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -23,6 +25,8 @@ export function SettingsPage() {
   const [tab, setTab] = useState<SettingsTab>("categories");
   const [pendingAction, setPendingAction] = useState<(() => Promise<void>) | null>(null);
   const [error, setError] = useState("");
+  const meQuery = useQuery({ queryKey: ["me"], queryFn: fetchMe });
+  const isAdmin = meQuery.data?.user.role === "admin";
   const sessionsQuery = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
 
   async function runSensitive(action: () => Promise<void>) {
@@ -86,6 +90,18 @@ export function SettingsPage() {
           <IconShieldLock size={18} aria-hidden="true" />
           セキュリティ
         </button>
+        {isAdmin ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "admin"}
+            className={tab === "admin" ? styles.tabActive : styles.tab}
+            onClick={() => setTab("admin")}
+          >
+            <IconUsers size={18} aria-hidden="true" />
+            管理
+          </button>
+        ) : null}
       </div>
       {tab === "categories" ? (
         <div className={styles.panel}>
@@ -95,6 +111,11 @@ export function SettingsPage() {
       {tab === "presets" ? (
         <div className={styles.panel}>
           <PresetManager />
+        </div>
+      ) : null}
+      {tab === "admin" && isAdmin && meQuery.data ? (
+        <div className={styles.panel}>
+          <AdminManager currentUserId={meQuery.data.user.id} runSensitive={runSensitive} />
         </div>
       ) : null}
       {tab === "security" ? (

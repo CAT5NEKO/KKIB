@@ -14,6 +14,7 @@ import (
 	httpadapter "kkib/backend/internal/adapter/http"
 	mailadapter "kkib/backend/internal/adapter/mail"
 	postgresadapter "kkib/backend/internal/adapter/postgres"
+	adminapp "kkib/backend/internal/application/admin"
 	authapp "kkib/backend/internal/application/auth"
 	ledgerapp "kkib/backend/internal/application/ledger"
 	"kkib/backend/internal/config"
@@ -54,7 +55,8 @@ func main() {
 		cfg.PublicOrigin,
 	)
 	ledgerService := ledgerapp.NewService(store, clock.System{})
-	handler := httpadapter.New(cfg, logger, authService, ledgerService).Handler()
+	adminService := adminapp.NewService(store, clock.System{})
+	handler := httpadapter.New(cfg, logger, authService, ledgerService, adminService).Handler()
 	server := httpadapter.NewHTTPServer(cfg, handler)
 	go func() {
 		logger.Info("api server started", "addr", cfg.Addr, "env", cfg.AppEnv)
