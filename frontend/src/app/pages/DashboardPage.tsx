@@ -78,6 +78,8 @@ export function DashboardPage() {
     null,
   );
   const trendViewportRef = useRef<HTMLDivElement>(null);
+  const [canScrollTrendLeft, setCanScrollTrendLeft] = useState(false);
+  const [canScrollTrendRight, setCanScrollTrendRight] = useState(false);
   const range = monthRange(month);
   const dashboardQuery = useQuery({
     queryKey: ["dashboard", month],
@@ -111,6 +113,16 @@ export function DashboardPage() {
       element.scrollLeft = element.scrollWidth;
     }
   }, [granularity, trendPoints.length]);
+
+  function updateTrendScrollState() {
+    const element = trendViewportRef.current;
+    if (!element) {
+      return;
+    }
+    const maxScroll = element.scrollWidth - element.clientWidth;
+    setCanScrollTrendLeft(element.scrollLeft > 1);
+    setCanScrollTrendRight(element.scrollLeft < maxScroll - 1);
+  }
 
   function scrollTrend(direction: number) {
     const element = trendViewportRef.current;
@@ -160,6 +172,28 @@ export function DashboardPage() {
           <div className={styles.headerRow}>
             <h2 className={styles.heading}>推移</h2>
             <div className={styles.trendControls}>
+              {granularity === "year" ? (
+                <div className={styles.scrollButtons}>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label="前へスクロール"
+                    disabled={!canScrollTrendLeft}
+                    onClick={() => scrollTrend(-1)}
+                  >
+                    <IconChevronLeft size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label="次へスクロール"
+                    disabled={!canScrollTrendRight}
+                    onClick={() => scrollTrend(1)}
+                  >
+                    <IconChevronRight size={18} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
               <div className={styles.segmented} role="group" aria-label="推移の切替">
                 <button
                   type="button"
@@ -176,24 +210,6 @@ export function DashboardPage() {
                   年次
                 </button>
               </div>
-              <div className={styles.scrollButtons}>
-                <button
-                  type="button"
-                  className={styles.iconButton}
-                  aria-label="前へスクロール"
-                  onClick={() => scrollTrend(-1)}
-                >
-                  <IconChevronLeft size={18} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={styles.iconButton}
-                  aria-label="次へスクロール"
-                  onClick={() => scrollTrend(1)}
-                >
-                  <IconChevronRight size={18} aria-hidden="true" />
-                </button>
-              </div>
             </div>
           </div>
           <p className={styles.chartReadout} aria-live="polite">
@@ -202,7 +218,11 @@ export function DashboardPage() {
               : "棒にカーソルを合わせると金額を表示します"}
           </p>
           {trendPoints.length > 0 ? (
-            <div className={styles.trendViewport} ref={trendViewportRef}>
+            <div
+              className={styles.trendViewport}
+              ref={trendViewportRef}
+              onScroll={updateTrendScrollState}
+            >
               <svg
                 width={trendChartWidth}
                 height={180}

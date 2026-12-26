@@ -182,6 +182,14 @@
   gap: var(--space-1);
 }
 
+.iconButton:disabled {
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .chartReadout {
   min-height: 1.4em;
   margin: var(--space-2) 0 0;
