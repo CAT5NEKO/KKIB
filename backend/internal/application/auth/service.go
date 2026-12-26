@@ -317,6 +317,7 @@ func (s *Service) LoginVerify(ctx context.Context, challengeID string, otp strin
 type Authenticated struct {
 	User    auth.User
 	Session auth.Session
+	Now     time.Time
 }
 
 func (s *Service) Authenticate(ctx context.Context, rawSID string, proofToken string, method string, requestURL string) (Authenticated, error) {
@@ -353,11 +354,27 @@ func (s *Service) Authenticate(ctx context.Context, rawSID string, proofToken st
 		return Authenticated{}, err
 	}
 	session.LastSeenAt = now
-	return Authenticated{User: user, Session: session}, nil
+	return Authenticated{User: user, Session: session, Now: now}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
 	return s.store.RevokeSession(ctx, sessionID, s.clock.Now(), "logout")
+}
+
+func (s *Service) ListSessions(ctx context.Context, userID string) ([]auth.Session, error) {
+	return s.store.ListSessionsByUser(ctx, userID)
+}
+
+func (s *Service) RevokeUserSession(ctx context.Context, userID string, targetSessionID string) error {
+	return s.store.RevokeUserSession(ctx, userID, targetSessionID, s.clock.Now(), "revoked_by_user")
+}
+
+func (s *Service) RevokeOtherSessions(ctx context.Context, userID string, currentSessionID string) error {
+	return s.store.RevokeAllUserSessionsExcept(ctx, userID, &currentSessionID, s.clock.Now(), "revoked_by_user")
+}
+
+func (s *Service) RevokeAllSessions(ctx context.Context, userID string) error {
+	return s.store.RevokeAllUserSessionsExcept(ctx, userID, nil, s.clock.Now(), "revoked_by_user")
 }
 
 type StepUpStartResult struct {

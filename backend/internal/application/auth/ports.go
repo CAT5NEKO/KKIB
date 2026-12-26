@@ -93,6 +93,9 @@ type Store interface {
 	GetSessionBySIDHash(ctx context.Context, sidHash []byte) (auth.Session, error)
 	TouchSession(ctx context.Context, id string, now time.Time) error
 	RevokeSession(ctx context.Context, id string, now time.Time, reason string) error
+	ListSessionsByUser(ctx context.Context, userID string) ([]auth.Session, error)
+	RevokeUserSession(ctx context.Context, userID string, sessionID string, now time.Time, reason string) error
+	RevokeAllUserSessionsExcept(ctx context.Context, userID string, keepSessionID *string, now time.Time, reason string) error
 
 	RecordProofJTI(ctx context.Context, keyThumbprint string, jti string, expiresAt time.Time) (bool, error)
 }

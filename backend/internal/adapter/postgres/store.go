@@ -653,3 +653,59 @@ ON CONFLICT (key_thumbprint, jti) DO NOTHING`,
 	}
 	return tag.RowsAffected() == 1, nil
 }
+
+func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.Session, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT id::text, user_id::text, public_key_jwk::text, key_thumbprint, COALESCE(user_agent, ''), COALESCE(ip_hash, ''),
+       created_at, last_seen_at, expires_at, elevated_until, rotated_at, revoked_at, revoked_reason
+FROM sessions
+WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL
+ORDER BY last_seen_at DESC`, pgx.NamedArgs{"user_id": userID})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]auth.Session, 0)
+	for rows.Next() {
+		var session auth.Session
+		var publicKey string
+		var userAgent string
+		var ipHash string
+		if err := rows.Scan(&session.ID, &session.UserID, &publicKey, &session.KeyThumbprint, &userAgent, &ipHash,
+			&session.CreatedAt, &session.LastSeenAt, &session.ExpiresAt, &session.ElevatedUntil, &session.RotatedAt, &session.RevokedAt, &session.RevokedReason); err != nil {
+			return nil, err
+		}
+		session.PublicKeyJWK = []byte(publicKey)
+		session.UserAgent = userAgent
+		session.IPHash = ipHash
+		items = append(items, session)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) RevokeUserSession(ctx context.Context, userID string, sessionID string, now time.Time, reason string) error {
+	tag, err := s.pool.Exec(ctx, `
+UPDATE sessions SET revoked_at = @now, revoked_reason = @reason
+WHERE id = CAST(@id AS uuid) AND user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL`,
+		pgx.NamedArgs{"now": now, "reason": reason, "id": sessionID, "user_id": userID})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return shared.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) RevokeAllUserSessionsExcept(ctx context.Context, userID string, keepSessionID *string, now time.Time, reason string) error {
+	var keep any
+	if keepSessionID != nil {
+		keep = *keepSessionID
+	}
+	_, err := s.pool.Exec(ctx, `
+UPDATE sessions SET revoked_at = @now, revoked_reason = @reason
+WHERE user_id = CAST(@user_id AS uuid) AND revoked_at IS NULL
+  AND (CAST(@keep_session_id AS uuid) IS NULL OR id <> CAST(@keep_session_id AS uuid))`,
+		pgx.NamedArgs{"now": now, "reason": reason, "user_id": userID, "keep_session_id": keep})
+	return mapStoreError(err)
+}

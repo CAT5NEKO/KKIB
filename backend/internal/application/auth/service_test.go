@@ -265,6 +265,43 @@ func (s *fakeStore) RevokeSession(_ context.Context, id string, now time.Time, r
 	return nil
 }
 
+func (s *fakeStore) ListSessionsByUser(_ context.Context, userID string) ([]auth.Session, error) {
+	items := make([]auth.Session, 0)
+	for _, session := range s.sessions {
+		if session.UserID == userID && session.RevokedAt == nil {
+			items = append(items, session)
+		}
+	}
+	return items, nil
+}
+
+func (s *fakeStore) RevokeUserSession(_ context.Context, userID string, sessionID string, now time.Time, reason string) error {
+	session, ok := s.sessions[sessionID]
+	if !ok || session.UserID != userID {
+		return shared.ErrNotFound
+	}
+	session.RevokedAt = &now
+	session.RevokedReason = &reason
+	s.sessions[sessionID] = session
+	return nil
+}
+
+func (s *fakeStore) RevokeAllUserSessionsExcept(_ context.Context, userID string, keepSessionID *string, now time.Time, reason string) error {
+	for id, session := range s.sessions {
+		if session.UserID != userID {
+			continue
+		}
+		if keepSessionID != nil && id == *keepSessionID {
+			continue
+		}
+		session := session
+		session.RevokedAt = &now
+		session.RevokedReason = &reason
+		s.sessions[id] = session
+	}
+	return nil
+}
+
 func (s *fakeStore) RecordProofJTI(_ context.Context, keyThumbprint string, jti string, _ time.Time) (bool, error) {
 	key := keyThumbprint + ":" + jti
 	if s.replays[key] {

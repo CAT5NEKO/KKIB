@@ -21,6 +21,10 @@ type AuthService interface {
 	Logout(ctx context.Context, sessionID string) error
 	StepUpStart(ctx context.Context, authenticated authapp.Authenticated, password string) (authapp.StepUpStartResult, error)
 	StepUpVerify(ctx context.Context, sessionID string, challengeID string, otp string) (time.Time, error)
+	ListSessions(ctx context.Context, userID string) ([]auth.Session, error)
+	RevokeUserSession(ctx context.Context, userID string, targetSessionID string) error
+	RevokeOtherSessions(ctx context.Context, userID string, currentSessionID string) error
+	RevokeAllSessions(ctx context.Context, userID string) error
 }
 
 type signupStartRequest struct {
@@ -229,4 +233,72 @@ func writeError(w http.ResponseWriter, status int, code string, message string, 
 		payload["error"].(map[string]any)["fields"] = fields
 	}
 	writeJSON(w, status, payload)
+}
+
+func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
+	authenticated := authenticatedFromContext(r.Context())
+	items, err := s.auth.ListSessions(r.Context(), authenticated.User.ID)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	payload := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		current := item.ID == authenticated.Session.ID
+		payload = append(payload, map[string]any{
+			"id":           item.ID,
+			"current":      current,
+			"user_agent":   item.UserAgent,
+			"created_at":   item.CreatedAt.UTC().Format(time.RFC3339),
+			"last_seen_at": item.LastSeenAt.UTC().Format(time.RFC3339),
+			"expires_at":   item.ExpiresAt.UTC().Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": payload, "next_cursor": nil})
+}
+
+func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
+	authenticated := authenticatedFromContext(r.Context())
+	targetID := r.PathValue("id")
+	if targetID != authenticated.Session.ID {
+		if !authenticated.Session.ElevatedAt(authenticated.Now) {
+			writeError(w, http.StatusForbidden, "step_up_required", "再認証が必要です", nil)
+			return
+		}
+	}
+	if err := s.auth.RevokeUserSession(r.Context(), authenticated.User.ID, targetID); err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	if targetID == authenticated.Session.ID {
+		clearSessionCookie(w)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleRevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
+	authenticated := authenticatedFromContext(r.Context())
+	if !authenticated.Session.ElevatedAt(authenticated.Now) {
+		writeError(w, http.StatusForbidden, "step_up_required", "再認証が必要です", nil)
+		return
+	}
+	if err := s.auth.RevokeOtherSessions(r.Context(), authenticated.User.ID, authenticated.Session.ID); err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleRevokeAllSessions(w http.ResponseWriter, r *http.Request) {
+	authenticated := authenticatedFromContext(r.Context())
+	if !authenticated.Session.ElevatedAt(authenticated.Now) {
+		writeError(w, http.StatusForbidden, "step_up_required", "再認証が必要です", nil)
+		return
+	}
+	if err := s.auth.RevokeAllSessions(r.Context(), authenticated.User.ID); err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
 }
