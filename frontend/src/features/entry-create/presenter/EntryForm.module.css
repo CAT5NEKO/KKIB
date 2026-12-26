@@ -75,6 +75,11 @@
   font-size: 1rem;
 }
 
+.amountField input:focus-visible,
+.categoryField select:focus-visible {
+  outline: none;
+}
+
 .amountSuffix {
   color: var(--color-text-muted);
   font-size: 0.9rem;

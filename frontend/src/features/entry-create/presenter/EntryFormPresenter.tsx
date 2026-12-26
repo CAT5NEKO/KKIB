@@ -44,13 +44,13 @@ export function EntryFormPresenter(props: Props) {
             />
           </label>
           <div className={styles.field}>
-            <span>金額</span>
             <div className={styles.amountField}>
               <input
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 placeholder="0"
+                aria-label="金額"
                 value={props.amount}
                 onChange={(event) => props.onAmountChange(event.target.value)}
                 required
@@ -59,7 +59,6 @@ export function EntryFormPresenter(props: Props) {
             </div>
           </div>
           <div className={styles.field}>
-            <span>お金の向き</span>
             <div className={styles.directionGroup} role="radiogroup" aria-label="お金の向き">
               <button
                 type="button"
@@ -81,11 +80,11 @@ export function EntryFormPresenter(props: Props) {
               </button>
             </div>
           </div>
-          <label className={styles.field}>
-            <span>カテゴリ</span>
+          <div className={styles.field}>
             <span className={styles.categoryField}>
               {selectedCategory ? <CategoryDot color={selectedCategory.color} size="md" /> : null}
               <select
+                aria-label="カテゴリ"
                 value={props.categoryId}
                 onChange={(event) => props.onCategoryChange(event.target.value)}
                 required
@@ -99,16 +98,16 @@ export function EntryFormPresenter(props: Props) {
               </select>
               <IconChevronDown size={18} className={styles.categoryChevron} aria-hidden="true" />
             </span>
-          </label>
-          <label className={styles.field}>
-            <span>日付</span>
+          </div>
+          <div className={styles.field}>
             <input
               type="date"
+              aria-label="日付"
               value={props.spentOn}
               onChange={(event) => props.onSpentOnChange(event.target.value)}
               required
             />
-          </label>
+          </div>
           <label className={styles.field}>
             <span>メモ（任意）</span>
             <input
