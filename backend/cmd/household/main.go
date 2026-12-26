@@ -40,6 +40,8 @@ func main() {
 		runAdminCreate(os.Args[3:])
 	case "seed-1999":
 		runSeed1999(os.Args[2:])
+	case "seed-bulk":
+		runSeedBulk(os.Args[2:])
 	case "invite":
 		if len(os.Args) < 3 || os.Args[2] != "create" {
 			fmt.Fprintln(os.Stderr, "usage: household invite create --created-by id [--email address] [--days 7] [--role user]")
@@ -223,6 +225,49 @@ func runSeed1999(args []string) {
 		return
 	}
 	fmt.Printf("inserted %d entries for 1999\n", inserted)
+}
+
+func runSeedBulk(args []string) {
+	flags := flag.NewFlagSet("seed-bulk", flag.ExitOnError)
+	email := flags.String("email", "", "target user email")
+	fromYear := flags.Int("from-year", 1999, "start year")
+	toYear := flags.Int("to-year", 2026, "end year")
+	perMonth := flags.Int("per-month", 30, "entries per month")
+	seedValue := flags.Int64("seed", 19990101, "random seed")
+	_ = flags.Parse(args)
+	appEnv := os.Getenv("APP_ENV")
+	if appEnv != "development" && appEnv != "test" {
+		fmt.Fprintln(os.Stderr, "seed-bulk is only allowed in development or test")
+		os.Exit(1)
+	}
+	if strings.TrimSpace(*email) == "" || *fromYear > *toYear || *perMonth < 0 {
+		fmt.Fprintln(os.Stderr, "invalid arguments")
+		os.Exit(1)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	store, err := postgresadapter.NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer store.Close()
+	user, err := store.GetUserByEmail(ctx, strings.ToLower(strings.TrimSpace(*email)))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	ledger := ledgerapp.NewService(store, clock.System{})
+	inserted, err := seed.SeedBulk(ctx, user.ID, ledger, *fromYear, *toYear, *perMonth, *seedValue)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Printf("inserted %d entries\n", inserted)
 }
 
 func readPassword(prompt string) (string, error) {
