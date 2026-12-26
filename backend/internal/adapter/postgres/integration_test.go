@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -521,5 +522,168 @@ func TestCleanupExpiredWithPostgres(t *testing.T) {
 	}
 	if sessionCount != 1 {
 		t.Fatalf("fresh session count = %d", sessionCount)
+	}
+}
+
+func TestValidationBoundariesWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	authService := newAuthService(store, clock, mailer)
+	ledger := ledgerapp.NewService(store, clock)
+	adminService := adminapp.NewService(store, clock)
+	ctx := context.Background()
+	admin, _, err := authService.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	if err := ledger.DeleteCategory(ctx, admin.ID, "invalid"); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("DeleteCategory invalid id error = %v", err)
+	}
+	if _, err := ledger.CreateEntry(ctx, admin.ID, ledgerapp.EntryInput{Title: "ランチ", Amount: 100, CategoryID: "invalid", SpentOn: "2026-12-26"}); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("CreateEntry invalid category error = %v", err)
+	}
+	if _, err := ledger.GetEntry(ctx, admin.ID, "invalid"); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("GetEntry invalid id error = %v", err)
+	}
+	if _, err := ledger.ListEntries(ctx, admin.ID, ledgerapp.EntryFilter{From: "2026-12-01", To: "2026-12-31", CategoryID: "invalid"}); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("ListEntries invalid category error = %v", err)
+	}
+	role := auth.RoleUser
+	if _, err := adminService.UpdateUser(ctx, admin.ID, "invalid", &role, nil); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("UpdateUser invalid id error = %v", err)
+	}
+	if err := adminService.RevokeInvite(ctx, admin.ID, "invalid"); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("RevokeInvite invalid id error = %v", err)
+	}
+	if _, err := authService.ResendOTP(ctx, "invalid"); !errors.Is(err, authapp.ErrInvalidChallenge) {
+		t.Fatalf("ResendOTP invalid challenge error = %v", err)
+	}
+	if _, err := authService.LoginVerify(ctx, "invalid", "000000", "agent", ""); !errors.Is(err, authapp.ErrInvalidChallenge) {
+		t.Fatalf("LoginVerify invalid challenge error = %v", err)
+	}
+	if err := authService.RevokeUserSession(ctx, admin.ID, "invalid"); !errors.As(err, new(*shared.ValidationError)) {
+		t.Fatalf("RevokeUserSession invalid id error = %v", err)
+	}
+}
+
+func TestAdminConcurrentDemotionsKeepOneAdminWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	authService := newAuthService(store, clock, mailer)
+	adminService := adminapp.NewService(store, clock)
+	ctx := context.Background()
+	firstAdmin, _, err := authService.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	inviteCode, _, err := authService.CreateInvite(ctx, firstAdmin.ID, nil, auth.RoleAdmin, clock.now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	signup, err := authService.SignupStart(ctx, authapp.SignupStartInput{InviteCode: inviteCode, Email: "second-admin@example.com", Password: "second admin password 123"})
+	if err != nil {
+		t.Fatalf("SignupStart: %v", err)
+	}
+	secondAdmin, err := authService.SignupVerify(ctx, signup.ChallengeID, mailer.last())
+	if err != nil {
+		t.Fatalf("SignupVerify: %v", err)
+	}
+	role := auth.RoleUser
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	pairs := [][2]string{
+		{firstAdmin.ID, secondAdmin.User.ID},
+		{secondAdmin.User.ID, firstAdmin.ID},
+	}
+	for _, pair := range pairs {
+		wg.Add(1)
+		go func(actorID string, targetID string) {
+			defer wg.Done()
+			<-start
+			_, err := adminService.UpdateUser(ctx, actorID, targetID, &role, nil)
+			results <- err
+		}(pair[0], pair[1])
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	succeeded := 0
+	conflicted := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, shared.ErrConflict):
+			conflicted++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if succeeded != 1 || conflicted != 1 {
+		t.Fatalf("succeeded=%d conflicted=%d", succeeded, conflicted)
+	}
+	var activeAdmins int
+	if err := store.Pool().QueryRow(ctx, `SELECT COUNT(*)::int FROM users WHERE role = 'admin' AND status = 'active'`).Scan(&activeAdmins); err != nil {
+		t.Fatalf("count admins: %v", err)
+	}
+	if activeAdmins != 1 {
+		t.Fatalf("active admins = %d, want 1", activeAdmins)
+	}
+}
+
+func TestOTPConcurrentAttemptsWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	authService := newAuthService(store, clock, mailer)
+	ctx := context.Background()
+	if _, _, err := authService.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123"); err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	_, jwk := generateKey(t)
+	login, err := authService.LoginStart(ctx, authapp.LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart: %v", err)
+	}
+	correctOTP := mailer.last()
+	wrongOTP := "000000"
+	if correctOTP == wrongOTP {
+		wrongOTP = "999999"
+	}
+	start := make(chan struct{})
+	results := make(chan error, 10)
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := authService.LoginVerify(ctx, login.ChallengeID, wrongOTP, "agent", "")
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	invalidOTP := 0
+	invalidChallenge := 0
+	for err := range results {
+		switch {
+		case errors.Is(err, authapp.ErrInvalidOTP):
+			invalidOTP++
+		case errors.Is(err, authapp.ErrInvalidChallenge):
+			invalidChallenge++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if invalidOTP != auth.OTPMaxAttempts || invalidChallenge != 10-auth.OTPMaxAttempts {
+		t.Fatalf("invalidOTP=%d invalidChallenge=%d", invalidOTP, invalidChallenge)
+	}
+	if _, err := authService.LoginVerify(ctx, login.ChallengeID, correctOTP, "agent", ""); !errors.Is(err, authapp.ErrInvalidChallenge) {
+		t.Fatalf("correct OTP after limit error = %v", err)
 	}
 }

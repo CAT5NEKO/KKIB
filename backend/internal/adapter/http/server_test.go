@@ -2,6 +2,7 @@ package httpadapter
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"kkib/backend/internal/config"
+	"kkib/backend/internal/domain/shared"
 )
 
 func newTestServer() http.Handler {
@@ -136,6 +138,35 @@ func TestDecodeStrictJSONRejectsUnknownField(t *testing.T) {
 	err := DecodeStrictJSON(strings.NewReader(`{"title":"食費","extra":"x"}`), &target)
 	if err == nil {
 		t.Fatal("DecodeStrictJSON() error = nil, want error")
+	}
+}
+
+func TestWriteServiceErrorMapsValidationAndHidesInternalDetails(t *testing.T) {
+	server := &Server{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	validationRec := httptest.NewRecorder()
+	server.writeServiceError(validationRec, &shared.ValidationError{Field: "id", Rule: "invalid"})
+	if validationRec.Code != http.StatusBadRequest {
+		t.Fatalf("validation status = %d, want 400", validationRec.Code)
+	}
+	var validationBody struct {
+		Error struct {
+			Code   string            `json:"code"`
+			Fields map[string]string `json:"fields"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(validationRec.Body.Bytes(), &validationBody); err != nil {
+		t.Fatalf("unmarshal validation: %v", err)
+	}
+	if validationBody.Error.Code != "validation_failed" || validationBody.Error.Fields["id"] != "invalid" {
+		t.Fatalf("validation body = %+v", validationBody)
+	}
+	internalRec := httptest.NewRecorder()
+	server.writeServiceError(internalRec, errors.New("pq: relation users password_hash detail"))
+	if internalRec.Code != http.StatusInternalServerError {
+		t.Fatalf("internal status = %d, want 500", internalRec.Code)
+	}
+	if strings.Contains(internalRec.Body.String(), "pq:") || strings.Contains(internalRec.Body.String(), "password_hash") {
+		t.Fatalf("internal body leaked detail: %s", internalRec.Body.String())
 	}
 }
 

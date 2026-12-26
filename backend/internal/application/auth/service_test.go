@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -759,6 +760,42 @@ func TestLoginFailuresAreRateLimitedWithoutUserEnumeration(t *testing.T) {
 	env.clock.now = env.clock.now.Add(loginFailureWindow + time.Second)
 	if _, err := env.service.LoginStart(ctx, LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk}); err != nil {
 		t.Fatalf("login after window error = %v", err)
+	}
+}
+
+func TestConcurrentLoginFailuresRespectLimit(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	_, jwk := generateTestKey(t)
+	start := make(chan struct{})
+	results := make(chan error, 10)
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := env.service.LoginStart(ctx, LoginStartInput{Email: "unknown@example.com", Password: "wrong password 123", PublicKeyJWK: jwk})
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	allowed := 0
+	limited := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			allowed++
+		case errors.Is(err, ErrOTPRateLimited):
+			limited++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if allowed != loginFailureLimit || limited != 10-loginFailureLimit {
+		t.Fatalf("allowed=%d limited=%d", allowed, limited)
 	}
 }
 
