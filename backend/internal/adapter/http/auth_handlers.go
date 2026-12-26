@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	authapp "kkib/backend/internal/application/auth"
@@ -230,8 +229,4 @@ func writeError(w http.ResponseWriter, status int, code string, message string, 
 		payload["error"].(map[string]any)["fields"] = fields
 	}
 	writeJSON(w, status, payload)
-}
-
-func sanitizeHeaderValue(value string) string {
-	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(value, "\r", ""), "\n", ""))
 }

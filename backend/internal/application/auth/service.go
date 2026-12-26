@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	challengeBytes    = 20
 	recoveryCodeBytes = 10
 	sessionTokenBytes = 32
 	inviteTokenBytes  = 16
@@ -77,6 +76,9 @@ func (s *Service) SignupStart(ctx context.Context, input SignupStartInput) (Sign
 	}
 	if err != nil {
 		return SignupStartResult{}, err
+	}
+	if invite.Email != nil && *invite.Email != email {
+		return SignupStartResult{}, ErrInvalidInvite
 	}
 	passwordHash, err := s.passwords.Hash(input.Password)
 	if err != nil {

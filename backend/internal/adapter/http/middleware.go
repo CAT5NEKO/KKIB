@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
-	"time"
 
 	authapp "kkib/backend/internal/application/auth"
 	"kkib/backend/internal/domain/auth"
@@ -67,24 +65,6 @@ func authenticatedFromContext(ctx context.Context) authapp.Authenticated {
 	return value
 }
 
-func requireStepUp(authenticated authapp.Authenticated) error {
-	if !authenticated.Session.ElevatedAt(time.Now().UTC()) {
-		return shared.ErrStepUpRequired
-	}
-	return nil
-}
-
-func (s *Server) requireElevated(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		authenticated := authenticatedFromContext(r.Context())
-		if !authenticated.Session.ElevatedAt(time.Now().UTC()) {
-			writeError(w, http.StatusForbidden, "step_up_required", "再認証が必要です", nil)
-			return
-		}
-		next(w, r)
-	}
-}
-
 func sessionCookie(value string) *http.Cookie {
 	return &http.Cookie{
 		Name:     sessionCookieName,
@@ -107,8 +87,4 @@ func clearSessionCookie(w http.ResponseWriter) {
 		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	})
-}
-
-func normalizeOrigin(value string) string {
-	return strings.TrimRight(value, "/")
 }

@@ -9,8 +9,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	urlpkg "net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +54,13 @@ func setupStore(t *testing.T) *postgresadapter.Store {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	parsedURL, err := urlpkg.Parse(url)
+	if err != nil {
+		t.Fatalf("parse TEST_DATABASE_URL: %v", err)
+	}
+	if !strings.HasSuffix(parsedURL.Path, "_test") {
+		t.Fatalf("refusing to reset non-test database: %s", parsedURL.Path)
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, url)

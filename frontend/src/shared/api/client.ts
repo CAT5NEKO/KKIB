@@ -26,7 +26,8 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     headers.set("Content-Type", "application/json");
   }
   if (authenticated) {
-    headers.set("DPoP", await signProof(method, path));
+    const signedURL = new URL(path, window.location.origin);
+    headers.set("DPoP", await signProof(method, signedURL.pathname));
   }
   const response = await fetch(path, {
     method,
@@ -38,7 +39,17 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     return undefined as T;
   }
   const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : undefined;
+  let payload: unknown;
+  if (text) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      if (!response.ok) {
+        throw new ApiError(response.status, "request_failed", "リクエストに失敗しました");
+      }
+      throw new ApiError(response.status, "invalid_response", "応答を解釈できません");
+    }
+  }
   if (!response.ok) {
     const errorPayload = payload as { error?: { code?: string; message?: string } } | undefined;
     throw new ApiError(
