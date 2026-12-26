@@ -1,16 +1,35 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import { listCategories } from "../../entities/category/api";
 import { listEntries } from "../../entities/entry/api";
-import type { Entry } from "../../shared/api/types";
+import type { Category, Entry } from "../../shared/api/types";
+import { EntryFormContainer } from "../../features/entry-create/container/EntryFormContainer";
+import { CategoryDot } from "../../shared/ui/CategoryDot";
 import { currentMonth, formatYen, monthRange, shiftMonth } from "../../shared/lib/format";
 import styles from "./Pages.module.css";
 
 const weekDays = ["日", "月", "火", "水", "木", "金", "土"];
 
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+function getInitialSelection() {
+  return { month: currentMonth(), date: todayIso() };
+}
+
 function monthLabel(month: string) {
   const [yearText, monthText] = month.split("-");
   return `${yearText}年${Number(monthText)}月`;
+}
+
+function dayLabel(date: string) {
+  const [, monthText, dayText] = date.split("-");
+  return `${Number(monthText)}月${Number(dayText)}日`;
 }
 
 function buildCells(month: string) {
@@ -30,11 +49,18 @@ function buildCells(month: string) {
 }
 
 export function CalendarPage() {
-  const [month, setMonth] = useState(currentMonth);
+  const [initial] = useState(getInitialSelection);
+  const [month, setMonth] = useState(initial.month);
+  const [selectedDate, setSelectedDate] = useState(initial.date);
+  const [formOpen, setFormOpen] = useState(false);
   const range = monthRange(month);
   const entriesQuery = useQuery({
     queryKey: ["entries", range.from, range.to],
     queryFn: () => listEntries(range.from, range.to),
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => listCategories(true),
   });
   const entriesByDate = new Map<string, Entry[]>();
   for (const item of entriesQuery.data ?? []) {
@@ -42,7 +68,31 @@ export function CalendarPage() {
     list.push(item);
     entriesByDate.set(item.spent_on, list);
   }
+  const categoriesById = new Map((categoriesQuery.data ?? []).map((item) => [item.id, item]));
+  const activeCategories = (categoriesQuery.data ?? []).filter(
+    (item): item is Category => item.archived_at === null,
+  );
   const cells = buildCells(month);
+  const selectedEntries = entriesByDate.get(selectedDate) ?? [];
+  const selectedTotal = selectedEntries
+    .filter((item) => !item.effective_excluded)
+    .reduce((sum, item) => sum + item.amount, 0);
+
+  function moveMonth(delta: number) {
+    const nextMonth = shiftMonth(month, delta);
+    setMonth(nextMonth);
+    if (nextMonth === currentMonth()) {
+      setSelectedDate(todayIso());
+    } else {
+      setSelectedDate(`${nextMonth}-01`);
+    }
+  }
+
+  function goToday() {
+    const selection = getInitialSelection();
+    setMonth(selection.month);
+    setSelectedDate(selection.date);
+  }
 
   return (
     <section className={styles.page}>
@@ -53,22 +103,18 @@ export function CalendarPage() {
             type="button"
             className={styles.iconButton}
             aria-label="前月"
-            onClick={() => setMonth(shiftMonth(month, -1))}
+            onClick={() => moveMonth(-1)}
           >
             <IconChevronLeft size={20} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => setMonth(currentMonth())}
-          >
+          <button type="button" className={styles.secondaryButton} onClick={goToday}>
             今日
           </button>
           <button
             type="button"
             className={styles.iconButton}
             aria-label="翌月"
-            onClick={() => setMonth(shiftMonth(month, 1))}
+            onClick={() => moveMonth(1)}
           >
             <IconChevronRight size={20} aria-hidden="true" />
           </button>
@@ -81,38 +127,95 @@ export function CalendarPage() {
           </div>
         ))}
         {cells.map((date, index) => {
-          const dayEntries = date ? (entriesByDate.get(date) ?? []) : [];
+          if (!date) {
+            return <div key={`empty-${index}`} className={styles.calendarCellEmpty} />;
+          }
+          const dayEntries = entriesByDate.get(date) ?? [];
           const total = dayEntries
             .filter((item) => !item.effective_excluded)
             .reduce((sum, item) => sum + item.amount, 0);
+          const selected = date === selectedDate;
           return (
-            <div key={date ?? `empty-${index}`} className={styles.calendarCell}>
-              {date ? (
-                <>
-                  <span className={styles.dayNumber}>{Number(date.slice(-2))}</span>
-                  {dayEntries.length > 0 ? (
-                    <span className={styles.dayTotal}>{formatYen(total)}</span>
-                  ) : null}
-                  <ul className={styles.cellEntries}>
-                    {dayEntries.slice(0, 2).map((item) => (
-                      <li
-                        key={item.id}
-                        className={item.effective_excluded ? styles.excludedEntry : undefined}
-                      >
-                        <span>{item.title}</span>
-                        <span>{formatYen(item.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
+            <button
+              key={date}
+              type="button"
+              aria-label={dayLabel(date)}
+              aria-pressed={selected}
+              className={selected ? styles.calendarCellSelected : styles.calendarCell}
+              onClick={() => setSelectedDate(date)}
+            >
+              <span className={styles.dayNumber}>{Number(date.slice(-2))}</span>
+              {dayEntries.length > 0 ? (
+                <span className={styles.dayTotal}>{formatYen(total)}</span>
+              ) : null}
+              {dayEntries.length > 0 ? (
+                <span className={styles.cellEntries}>
+                  {dayEntries.slice(0, 2).map((item) => (
+                    <span
+                      key={item.id}
+                      className={item.effective_excluded ? styles.excludedEntry : undefined}
+                    >
+                      <span>{item.title}</span>
+                      <span>{formatYen(item.amount)}</span>
+                    </span>
+                  ))}
                   {dayEntries.length > 2 ? (
                     <span className={styles.moreText}>他{dayEntries.length - 2}件</span>
                   ) : null}
-                </>
+                </span>
               ) : null}
-            </div>
+            </button>
           );
         })}
       </div>
+      <div className={styles.dayPanel}>
+        <div className={styles.headerRow}>
+          <h2 className={styles.subheading}>
+            {dayLabel(selectedDate)}の記録
+            {selectedEntries.length > 0 ? `（${formatYen(selectedTotal)}）` : ""}
+          </h2>
+          {activeCategories.length > 0 ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => setFormOpen(true)}
+            >
+              この日に追加
+            </button>
+          ) : null}
+        </div>
+        {selectedEntries.length === 0 ? (
+          <p className={styles.placeholder}>この日の記録はありません</p>
+        ) : (
+          <ul className={styles.dayEntryList}>
+            {selectedEntries.map((item) => {
+              const category = categoriesById.get(item.category_id);
+              return (
+                <li key={item.id} className={styles.dayEntryRow}>
+                  <span className={styles.recentBody}>
+                    <span className={styles.recentTitle}>{item.title}</span>
+                    {category ? (
+                      <span className={styles.recentMeta}>
+                        <CategoryDot color={category.color} />
+                        {category.name}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
+                  {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {formOpen && activeCategories.length > 0 ? (
+        <EntryFormContainer
+          categories={activeCategories}
+          initialDate={selectedDate}
+          onClose={() => setFormOpen(false)}
+        />
+      ) : null}
     </section>
   );
 }

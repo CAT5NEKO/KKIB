@@ -397,37 +397,65 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.calendarCell {
-  min-height: 72px;
+.calendarCell,
+.calendarCellSelected,
+.calendarCellEmpty {
+  min-height: 56px;
   padding: var(--space-1);
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
+  font: inherit;
   font-size: 0.7rem;
+  text-align: center;
+  color: var(--color-text);
+  background: var(--color-bg);
   overflow: hidden;
 }
 
+.calendarCell,
+.calendarCellSelected {
+  cursor: pointer;
+}
+
+.calendarCell:hover {
+  background: var(--color-surface-muted);
+}
+
+.calendarCellSelected {
+  background: var(--color-accent-soft);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.calendarCellEmpty {
+  background: var(--color-surface-muted);
+}
+
 .dayNumber {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 600;
 }
 
 .dayTotal {
+  max-width: 100%;
   color: var(--color-text-muted);
+  font-size: 0.62rem;
+  white-space: nowrap;
 }
 
 .cellEntries {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
+  display: none;
+  width: 100%;
   flex-direction: column;
   gap: 1px;
+  font-size: 0.7rem;
 }
 
-.cellEntries li {
+.cellEntries > span {
   display: flex;
   justify-content: space-between;
   gap: 2px;
@@ -444,6 +472,77 @@
   color: var(--color-text-muted);
 }
 
+.dayPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.dayEntryList,
+.recentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dayEntryRow,
+.recentRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dayEntryRow {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.dayEntryRow:last-child,
+.recentRow:last-child {
+  border-bottom: 0;
+}
+
+.recentDate {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.recentBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recentTitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.95rem;
+}
+
+.recentMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.recentAmount {
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 @media (min-width: 720px) {
   .twoColumns {
     grid-template-columns: repeat(2, 1fr);
@@ -454,8 +553,21 @@
     align-items: stretch;
   }
 
-  .calendarCell {
+  .calendarCell,
+  .calendarCellSelected,
+  .calendarCellEmpty {
     min-height: 104px;
+    padding: var(--space-2);
+    align-items: stretch;
+    text-align: left;
     font-size: 0.8rem;
+  }
+
+  .cellEntries {
+    display: flex;
+  }
+
+  .dayPanel {
+    display: none;
   }
 }

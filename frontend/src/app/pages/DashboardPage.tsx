@@ -93,7 +93,10 @@ export function DashboardPage() {
     queryKey: ["trend", granularity],
     queryFn: () => apiFetch<TrendData>(`/api/stats/trend?granularity=${granularity}`),
   });
-  const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: () => listCategories() });
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => listCategories(true),
+  });
   const entriesQuery = useQuery({
     queryKey: ["entries", range.from, range.to],
     queryFn: () => listEntries(range.from, range.to),
@@ -101,7 +104,9 @@ export function DashboardPage() {
   const dashboard = dashboardQuery.data;
   const trend = trendQuery.data;
   const entries = entriesQuery.data ?? [];
-  const activeCategories = (categoriesQuery.data ?? []).filter((item) => item.archived_at === null);
+  const allCategories = categoriesQuery.data ?? [];
+  const activeCategories = allCategories.filter((item) => item.archived_at === null);
+  const categoriesById = new Map(allCategories.map((item) => [item.id, item]));
   const trendPoints = trend?.points ?? [];
   const maxTrend = Math.max(1, ...trendPoints.map((point) => Math.abs(point.total_included)));
   const trendSlotWidth = 48;
@@ -391,15 +396,28 @@ export function DashboardPage() {
       <div className={styles.panel}>
         <h2 className={styles.heading}>最近の記録</h2>
         {entries.length > 0 ? (
-          <ul className={styles.list}>
-            {entries.slice(0, 5).map((item) => (
-              <li key={item.id} className={styles.listRow}>
-                <span>{item.spent_on}</span>
-                <span>{item.title}</span>
-                <span>{formatYen(item.amount)}</span>
-                {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
-              </li>
-            ))}
+          <ul className={styles.recentList}>
+            {entries.slice(0, 5).map((item) => {
+              const category = categoriesById.get(item.category_id);
+              return (
+                <li key={item.id} className={styles.recentRow}>
+                  <span className={styles.recentDate}>
+                    {item.spent_on.slice(5).replace("-", "/")}
+                  </span>
+                  <span className={styles.recentBody}>
+                    <span className={styles.recentTitle}>{item.title}</span>
+                    {category ? (
+                      <span className={styles.recentMeta}>
+                        <CategoryDot color={category.color} />
+                        {category.name}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
+                  {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className={styles.placeholder}>まだ記録がありません</p>

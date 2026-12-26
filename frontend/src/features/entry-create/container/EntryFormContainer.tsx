@@ -8,6 +8,7 @@ import { EntryFormPresenter } from "../presenter/EntryFormPresenter";
 type Props = {
   categories: Category[];
   onClose: () => void;
+  initialDate?: string;
 };
 
 function todayString(): string {
@@ -18,13 +19,13 @@ function todayString(): string {
   return `${year}-${month}-${day}`;
 }
 
-export function EntryFormContainer({ categories, onClose }: Props) {
+export function EntryFormContainer({ categories, onClose, initialDate }: Props) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [isRefund, setIsRefund] = useState(false);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
-  const [spentOn, setSpentOn] = useState(todayString);
+  const [spentOn, setSpentOn] = useState(initialDate ?? todayString);
   const [memo, setMemo] = useState("");
   const [isExcluded, setIsExcluded] = useState(false);
   const [error, setError] = useState("");
