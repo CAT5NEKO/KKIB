@@ -161,9 +161,69 @@
 
 .chart {
   width: 100%;
-  max-width: 560px;
   height: auto;
+  margin-top: var(--space-2);
+}
+
+.chartReadout {
+  min-height: 1.4em;
+  margin: var(--space-2) 0 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.chartsRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.categoryContent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
   margin-top: var(--space-3);
+}
+
+.donut {
+  width: 132px;
+  height: 132px;
+  flex-shrink: 0;
+}
+
+.legendList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.legendRow,
+.legendRowActive {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+
+.legendRowActive {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+}
+
+.legendName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .list {
@@ -346,6 +406,11 @@
 @media (min-width: 720px) {
   .twoColumns {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .chartsRow {
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+    align-items: start;
   }
 
   .calendarCell {

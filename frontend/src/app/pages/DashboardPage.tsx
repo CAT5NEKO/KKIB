@@ -6,8 +6,28 @@ import type { DashboardData, TrendData } from "../../shared/api/types";
 import { listCategories } from "../../entities/category/api";
 import { listEntries } from "../../entities/entry/api";
 import { EntryFormContainer } from "../../features/entry-create/container/EntryFormContainer";
+import { CategoryDot } from "../../shared/ui/CategoryDot";
 import { currentMonth, formatYen, monthRange } from "../../shared/lib/format";
 import styles from "./Pages.module.css";
+
+const categoryColorHex: Record<string, string> = {
+  red: "#c97a7a",
+  orange: "#d3a06f",
+  amber: "#cdb26f",
+  green: "#86ad86",
+  teal: "#74b3ab",
+  cyan: "#7fb4c4",
+  blue: "#7f9fc4",
+  indigo: "#8a8fc4",
+  violet: "#a68cc4",
+  purple: "#b08cc4",
+  pink: "#c98fb3",
+  brown: "#ab8d7a",
+  gray: "#9ca3af",
+};
+
+const donutRadius = 40;
+const donutCircumference = 2 * Math.PI * donutRadius;
 
 function formatTrendLabel(label: string, granularity: "month" | "year") {
   if (granularity === "month") {
@@ -33,6 +53,10 @@ export function DashboardPage() {
   const [month] = useState(currentMonth);
   const [granularity, setGranularity] = useState<"month" | "year">("month");
   const [formOpen, setFormOpen] = useState(false);
+  const [hoveredTrend, setHoveredTrend] = useState<{ label: string; amount: number } | null>(null);
+  const [hoveredCategory, setHoveredCategory] = useState<{ name: string; amount: number } | null>(
+    null,
+  );
   const range = monthRange(month);
   const dashboardQuery = useQuery({
     queryKey: ["dashboard", month],
@@ -51,14 +75,26 @@ export function DashboardPage() {
   const trend = trendQuery.data;
   const entries = entriesQuery.data ?? [];
   const activeCategories = (categoriesQuery.data ?? []).filter((item) => item.archived_at === null);
-  const maxTrend = Math.max(
-    1,
-    ...(trend?.points.map((point) => Math.abs(point.total_included)) ?? [1]),
+  const trendPoints = trend?.points ?? [];
+  const maxTrend = Math.max(1, ...trendPoints.map((point) => Math.abs(point.total_included)));
+  const categoryTotals = dashboard?.categories ?? [];
+  const categorySum = categoryTotals.reduce(
+    (sum, item) => sum + Math.max(0, item.total_included),
+    0,
   );
-  const maxCategory = Math.max(
-    1,
-    ...(dashboard?.categories.map((item) => Math.abs(item.total_included)) ?? [1]),
-  );
+  let donutOffset = 0;
+  const donutSegments = categoryTotals
+    .filter((item) => item.total_included > 0)
+    .map((item) => {
+      const fraction = categorySum > 0 ? item.total_included / categorySum : 0;
+      const segment = {
+        ...item,
+        dashLength: fraction * donutCircumference,
+        dashOffset: -donutOffset * donutCircumference,
+      };
+      donutOffset += fraction;
+      return segment;
+    });
 
   return (
     <section className={styles.page}>
@@ -92,78 +128,146 @@ export function DashboardPage() {
           <p className={styles.amountSmall}>{formatYen(dashboard?.week.total_included ?? 0)}</p>
         </div>
       </div>
-      <div className={styles.panel}>
-        <div className={styles.headerRow}>
-          <h2 className={styles.heading}>推移</h2>
-          <div className={styles.segmented} role="group" aria-label="推移の切替">
-            <button
-              type="button"
-              className={granularity === "month" ? styles.segmentActive : styles.segment}
-              onClick={() => setGranularity("month")}
-            >
-              月次
-            </button>
-            <button
-              type="button"
-              className={granularity === "year" ? styles.segmentActive : styles.segment}
-              onClick={() => setGranularity("year")}
-            >
-              年次
-            </button>
+      <div className={styles.chartsRow}>
+        <div className={styles.panel}>
+          <div className={styles.headerRow}>
+            <h2 className={styles.heading}>推移</h2>
+            <div className={styles.segmented} role="group" aria-label="推移の切替">
+              <button
+                type="button"
+                className={granularity === "month" ? styles.segmentActive : styles.segment}
+                onClick={() => setGranularity("month")}
+              >
+                月次
+              </button>
+              <button
+                type="button"
+                className={granularity === "year" ? styles.segmentActive : styles.segment}
+                onClick={() => setGranularity("year")}
+              >
+                年次
+              </button>
+            </div>
           </div>
+          <p className={styles.chartReadout} aria-live="polite">
+            {hoveredTrend
+              ? `${hoveredTrend.label}: ${formatYen(hoveredTrend.amount)}`
+              : "棒にカーソルを合わせると金額を表示します"}
+          </p>
+          {trendPoints.length > 0 ? (
+            <svg
+              viewBox="0 0 400 160"
+              role="img"
+              aria-label="支出推移の棒グラフ"
+              className={styles.chart}
+            >
+              {trendPoints.map((point, index) => {
+                const slotWidth = 380 / trendPoints.length;
+                const height = (Math.abs(point.total_included) / maxTrend) * 110;
+                const barHeight = Math.max(height, 2);
+                const x = 10 + index * slotWidth + slotWidth * 0.15;
+                const barWidth = slotWidth * 0.7;
+                const active = hoveredTrend?.label === point.label;
+                return (
+                  <g key={point.label}>
+                    <rect
+                      x={x}
+                      y={130 - barHeight}
+                      width={barWidth}
+                      height={barHeight}
+                      fill={active ? "var(--color-accent-strong)" : "var(--color-accent)"}
+                      onMouseEnter={() =>
+                        setHoveredTrend({
+                          label: formatTrendLabel(point.label, granularity),
+                          amount: point.total_included,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredTrend(null)}
+                    />
+                    <title>
+                      {formatTrendLabel(point.label, granularity)}:{" "}
+                      {formatYen(point.total_included)}
+                    </title>
+                    <text
+                      x={10 + index * slotWidth + slotWidth / 2}
+                      y={150}
+                      textAnchor="middle"
+                      fontSize="8.5"
+                    >
+                      {formatTrendLabel(point.label, granularity)}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          ) : (
+            <p className={styles.placeholder}>まだ記録がありません</p>
+          )}
         </div>
-        {trend && trend.points.length > 0 ? (
-          <svg
-            viewBox="0 0 320 120"
-            role="img"
-            aria-label="支出推移の棒グラフ"
-            className={styles.chart}
-          >
-            {trend.points.map((point, index) => {
-              const width = 300 / trend.points.length;
-              const height = (Math.abs(point.total_included) / maxTrend) * 90;
-              return (
-                <g key={point.label}>
-                  <rect
-                    x={10 + index * width + width * 0.15}
-                    y={100 - height}
-                    width={width * 0.7}
-                    height={height}
-                    fill="var(--color-accent)"
-                  />
-                  <title>
-                    {point.label}: {formatYen(point.total_included)}
-                  </title>
-                  <text x={10 + index * width + width / 2} y={115} textAnchor="middle" fontSize="6">
-                    {formatTrendLabel(point.label, granularity)}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        ) : (
-          <p className={styles.placeholder}>まだ記録がありません</p>
-        )}
-      </div>
-      <div className={styles.panel}>
-        <h2 className={styles.heading}>カテゴリ別内訳</h2>
-        {dashboard && dashboard.categories.length > 0 ? (
-          <ul className={styles.list}>
-            {dashboard.categories.map((item) => (
-              <li key={item.category_id} className={styles.listRow}>
-                <span>{item.name}</span>
-                <progress
-                  max={maxCategory}
-                  value={Math.abs(item.total_included)}
-                  aria-label={`${item.name}の内訳`}
-                />
-                <span>{formatYen(item.total_included)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.placeholder}>まだ記録がありません</p>
-        )}
+        <div className={styles.panel}>
+          <h2 className={styles.heading}>カテゴリ別内訳</h2>
+          <p className={styles.chartReadout} aria-live="polite">
+            {hoveredCategory
+              ? `${hoveredCategory.name}: ${formatYen(hoveredCategory.amount)}`
+              : `集計対象外: ${formatYen(dashboard?.total_excluded ?? 0)}`}
+          </p>
+          {categoryTotals.length > 0 && categorySum > 0 ? (
+            <div className={styles.categoryContent}>
+              <svg
+                viewBox="0 0 120 120"
+                role="img"
+                aria-label="カテゴリ別の円グラフ"
+                className={styles.donut}
+              >
+                {donutSegments.map((segment) => {
+                  const active = hoveredCategory?.name === segment.name;
+                  return (
+                    <circle
+                      key={segment.category_id}
+                      cx="60"
+                      cy="60"
+                      r={donutRadius}
+                      fill="none"
+                      stroke={categoryColorHex[segment.color] ?? "#9ca3af"}
+                      strokeWidth={active ? 22 : 18}
+                      strokeDasharray={`${segment.dashLength} ${donutCircumference}`}
+                      strokeDashoffset={segment.dashOffset}
+                      transform="rotate(-90 60 60)"
+                      onMouseEnter={() =>
+                        setHoveredCategory({ name: segment.name, amount: segment.total_included })
+                      }
+                      onMouseLeave={() => setHoveredCategory(null)}
+                    />
+                  );
+                })}
+              </svg>
+              <ul className={styles.legendList}>
+                {categoryTotals.map((item) => (
+                  <li
+                    key={item.category_id}
+                    className={
+                      hoveredCategory?.name === item.name
+                        ? styles.legendRowActive
+                        : styles.legendRow
+                    }
+                    onMouseEnter={() =>
+                      setHoveredCategory({ name: item.name, amount: item.total_included })
+                    }
+                    onMouseLeave={() => setHoveredCategory(null)}
+                  >
+                    <span className={styles.legendName}>
+                      <CategoryDot color={item.color} />
+                      {item.name}
+                    </span>
+                    <span>{formatYen(item.total_included)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className={styles.placeholder}>まだ記録がありません</p>
+          )}
+        </div>
       </div>
       <div className={styles.panel}>
         <h2 className={styles.heading}>最近の記録</h2>
