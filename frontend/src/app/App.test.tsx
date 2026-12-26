@@ -8,15 +8,18 @@ function renderPath(path: string) {
   return render(<RouterProvider router={router} />);
 }
 
-describe("AppShell", () => {
-  it("ホーム画面に日付と新規追加ボタンを表示する", async () => {
-    renderPath("/");
-    expect(await screen.findByRole("button", { name: "新規追加" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "今月の実質支出" })).toBeInTheDocument();
+describe("App", () => {
+  it("ログイン画面にメールアドレスとパスワードの入力欄を表示する", async () => {
+    renderPath("/login");
+    expect(await screen.findByLabelText("メールアドレス")).toBeInTheDocument();
+    expect(screen.getByLabelText("パスワード")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "続ける" })).toBeInTheDocument();
   });
 
-  it("カレンダー画面へ遷移できる", async () => {
-    renderPath("/calendar");
-    expect(await screen.findByRole("heading", { name: "カレンダー" })).toBeInTheDocument();
+  it("未認証でホームへアクセスするとログイン画面へ遷移する", async () => {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 });
+    renderPath("/");
+    expect(await screen.findByLabelText("メールアドレス")).toBeInTheDocument();
   });
 });

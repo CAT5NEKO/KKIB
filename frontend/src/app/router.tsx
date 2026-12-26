@@ -2,36 +2,62 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Outlet,
+  redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { fetchMe } from "../entities/session/api";
 import { AppShell } from "./AppShell";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CalendarPage } from "./pages/CalendarPage";
+import { LoginPage } from "./pages/LoginPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 const rootRoute = createRootRoute({
+  component: Outlet,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  component: LoginPage,
+});
+
+const appLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "app",
   component: AppShell,
+  beforeLoad: async () => {
+    try {
+      await fetchMe();
+    } catch {
+      throw redirect({ to: "/login" });
+    }
+  },
 });
 
 const dashboardRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appLayoutRoute,
   path: "/",
   component: DashboardPage,
 });
 
 const calendarRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appLayoutRoute,
   path: "/calendar",
   component: CalendarPage,
 });
 
 const settingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appLayoutRoute,
   path: "/settings",
   component: SettingsPage,
 });
 
-const routeTree = rootRoute.addChildren([dashboardRoute, calendarRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([
+  loginRoute,
+  appLayoutRoute.addChildren([dashboardRoute, calendarRoute, settingsRoute]),
+]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({

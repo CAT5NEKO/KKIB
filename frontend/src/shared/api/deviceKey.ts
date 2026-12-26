@@ -1,0 +1,115 @@
+const databaseName = "kkib-device";
+const storeName = "keys";
+const recordKey = "device";
+
+export type DeviceKey = {
+  privateKey: CryptoKey;
+  publicJwk: JsonWebKey;
+};
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(databaseName, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(storeName);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("indexedDB open failed"));
+  });
+}
+
+async function readStoredKey(): Promise<DeviceKey | undefined> {
+  const database = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = database.transaction(storeName, "readonly");
+      const request = transaction.objectStore(storeName).get(recordKey);
+      request.onsuccess = () => resolve(request.result as DeviceKey | undefined);
+      request.onerror = () => reject(request.error ?? new Error("indexedDB read failed"));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+async function writeStoredKey(key: DeviceKey): Promise<void> {
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(storeName, "readwrite");
+      transaction.objectStore(storeName).put(key, recordKey);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("indexedDB write failed"));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+async function createDeviceKey(): Promise<DeviceKey> {
+  const extractablePair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const publicJwk = await crypto.subtle.exportKey("jwk", extractablePair.publicKey);
+  const privateJwk = await crypto.subtle.exportKey("jwk", extractablePair.privateKey);
+  const privateKey = await crypto.subtle.importKey(
+    "jwk",
+    privateJwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const key = { privateKey, publicJwk };
+  await writeStoredKey(key);
+  return key;
+}
+
+export async function getOrCreateDeviceKey(): Promise<DeviceKey> {
+  return (await readStoredKey()) ?? (await createDeviceKey());
+}
+
+export async function clearDeviceKey(): Promise<void> {
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(storeName, "readwrite");
+      transaction.objectStore(storeName).delete(recordKey);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("indexedDB delete failed"));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+function encodeBase64Url(input: Uint8Array): string {
+  let binary = "";
+  for (const byte of input) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function encodeJson(value: unknown): string {
+  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+export async function signProof(method: string, path: string): Promise<string> {
+  const key = await getOrCreateDeviceKey();
+  const header = encodeJson({ typ: "dpop+jwt", alg: "ES256", jwk: key.publicJwk });
+  const payload = encodeJson({
+    htm: method,
+    htu: `${window.location.origin}${path}`,
+    iat: Math.floor(Date.now() / 1000),
+    jti: crypto.randomUUID(),
+  });
+  const signingInput = `${header}.${payload}`;
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key.privateKey,
+    new TextEncoder().encode(signingInput),
+  );
+  return `${signingInput}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
