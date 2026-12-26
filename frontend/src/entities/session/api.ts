@@ -79,3 +79,46 @@ export async function passwordResetComplete(
     },
   });
 }
+
+export type SessionInfo = {
+  id: string;
+  current: boolean;
+  user_agent: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+};
+
+export async function listSessions(): Promise<SessionInfo[]> {
+  const response = await apiFetch<{ items: SessionInfo[] }>("/api/auth/sessions");
+  return response.items;
+}
+
+export async function stepUpStart(password: string): Promise<ChallengeResponse> {
+  return apiFetch<ChallengeResponse>("/api/auth/step-up/start", {
+    method: "POST",
+    body: { password },
+  });
+}
+
+export async function stepUpVerify(
+  challengeId: string,
+  otp: string,
+): Promise<{ elevated_until: string }> {
+  return apiFetch("/api/auth/step-up/verify", {
+    method: "POST",
+    body: { challenge_id: challengeId, otp },
+  });
+}
+
+export async function revokeSession(sessionId: string): Promise<void> {
+  await apiFetch(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+export async function revokeOtherSessions(): Promise<void> {
+  await apiFetch("/api/auth/sessions/revoke-others", { method: "POST" });
+}
+
+export async function revokeAllSessions(): Promise<void> {
+  await apiFetch("/api/auth/sessions/revoke-all", { method: "POST" });
+}
