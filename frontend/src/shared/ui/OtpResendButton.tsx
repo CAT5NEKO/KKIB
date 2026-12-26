@@ -3,6 +3,8 @@ import { resendOTP } from "../../entities/session/api";
 import type { ChallengeResponse } from "../api/types";
 import styles from "./OtpResendButton.module.css";
 
+const countdownTickMs = 1000;
+
 type Props = {
   challengeId: string;
   resendAfter: number;
@@ -21,7 +23,7 @@ export function OtpResendButton({ challengeId, resendAfter, onResent, onError }:
     }
     const timer = window.setTimeout(() => {
       setRemaining((value) => Math.max(0, value - 1));
-    }, 1000);
+    }, countdownTickMs);
     return () => window.clearTimeout(timer);
   }, [remaining]);
 

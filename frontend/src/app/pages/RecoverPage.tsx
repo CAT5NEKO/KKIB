@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { passwordResetComplete, passwordResetStart } from "../../entities/session/api";
 import type { ChallengeResponse } from "../../shared/api/types";
 import { OtpResendButton } from "../../shared/ui/OtpResendButton";
+import { MIN_PASSWORD_LENGTH } from "../../shared/config/limits";
 import styles from "./Pages.module.css";
 
 export function RecoverPage() {
@@ -103,7 +104,7 @@ export function RecoverPage() {
               type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              minLength={12}
+              minLength={MIN_PASSWORD_LENGTH}
               required
             />
           </label>

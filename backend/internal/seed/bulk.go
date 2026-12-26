@@ -9,6 +9,8 @@ import (
 	ledgerapp "kkib/backend/internal/application/ledger"
 )
 
+const monthsPerYear = 12
+
 type bulkTemplate struct {
 	title    string
 	category string
@@ -42,7 +44,7 @@ func GenerateBulkEntries(fromYear int, toYear int, perMonth int, seedValue int64
 	rng := rand.New(rand.NewSource(seedValue))
 	items := make([]ledgerapp.EntryInput, 0)
 	for year := fromYear; year <= toYear; year++ {
-		for month := 1; month <= 12; month++ {
+		for month := 1; month <= monthsPerYear; month++ {
 			items = append(items, ledgerapp.EntryInput{
 				Title:      "携帯電話料金",
 				Amount:     int64(6500 + rng.Intn(1500)),

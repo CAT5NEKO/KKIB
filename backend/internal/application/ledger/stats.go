@@ -8,7 +8,12 @@ import (
 	"kkib/backend/internal/domain/stats"
 )
 
-var jst = time.FixedZone("Asia/Tokyo", 9*60*60)
+const (
+	monthsPerYear    = 12
+	jstOffsetSeconds = 9 * 60 * 60
+)
+
+var jst = time.FixedZone("Asia/Tokyo", jstOffsetSeconds)
 
 func (s *Service) Dashboard(ctx context.Context, userID string, month string) (stats.Dashboard, error) {
 	monthStart, err := time.ParseInLocation("2006-01", month, jst)
@@ -84,8 +89,8 @@ func (s *Service) Trend(ctx context.Context, userID string, granularity string) 
 	for _, point := range raw {
 		byLabel[point.Label] = point
 	}
-	points := make([]stats.TrendPoint, 0, 12)
-	for i := range 12 {
+	points := make([]stats.TrendPoint, 0, monthsPerYear)
+	for i := range monthsPerYear {
 		label := start.AddDate(0, i, 0).Format("2006-01")
 		if point, ok := byLabel[label]; ok {
 			points = append(points, point)

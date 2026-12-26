@@ -28,6 +28,7 @@ const categoryColorHex: Record<string, string> = {
 
 const donutRadius = 40;
 const donutCircumference = 2 * Math.PI * donutRadius;
+const recentEntryLimit = 5;
 
 function formatTrendLabel(label: string, granularity: "month" | "year") {
   if (granularity === "month") {
@@ -99,7 +100,7 @@ export function DashboardPage() {
   });
   const entriesQuery = useQuery({
     queryKey: ["entries", range.from, range.to, "recent"],
-    queryFn: () => listRecentEntries(range.from, range.to, 5),
+    queryFn: () => listRecentEntries(range.from, range.to, recentEntryLimit),
   });
   const isLoading =
     dashboardQuery.isPending ||
@@ -428,7 +429,7 @@ export function DashboardPage() {
             <h2 className={styles.heading}>最近の記録</h2>
             {entries.length > 0 ? (
               <ul className={styles.recentList}>
-                {entries.slice(0, 5).map((item) => {
+                {entries.slice(0, recentEntryLimit).map((item) => {
                   const category = categoriesById.get(item.category_id);
                   return (
                     <li key={item.id} className={styles.recentRow}>

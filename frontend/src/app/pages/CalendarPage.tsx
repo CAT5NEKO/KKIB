@@ -12,7 +12,8 @@ import styles from "./Pages.module.css";
 const weekDays = ["日", "月", "火", "水", "木", "金", "土"];
 const minCalendarYear = 1970;
 const maxFutureYears = 5;
-const monthNumbers = Array.from({ length: 12 }, (_, index) => index + 1);
+const monthsPerYear = 12;
+const monthNumbers = Array.from({ length: monthsPerYear }, (_, index) => index + 1);
 
 function todayIso(): string {
   const now = new Date();

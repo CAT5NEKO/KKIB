@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { signupStart, signupVerify } from "../../entities/session/api";
 import type { ChallengeResponse } from "../../shared/api/types";
 import { OtpResendButton } from "../../shared/ui/OtpResendButton";
+import { MIN_PASSWORD_LENGTH } from "../../shared/config/limits";
 import styles from "./Pages.module.css";
 
 export function SignupPage() {
@@ -96,7 +97,7 @@ export function SignupPage() {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              minLength={12}
+              minLength={MIN_PASSWORD_LENGTH}
               required
             />
           </label>
