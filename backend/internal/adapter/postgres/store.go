@@ -455,6 +455,51 @@ VALUES (CAST(@id AS uuid), CAST(@email AS citext), CAST(@user_id AS uuid), @purp
 	return mapStoreError(err)
 }
 
+func (s *Store) ReplaceChallengeOTP(ctx context.Context, challengeID string, otp auth.EmailOTP, expiresAt time.Time, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
+UPDATE auth_challenges SET expires_at = @expires_at, attempts = 0
+WHERE id = CAST(@id AS uuid) AND consumed_at IS NULL AND expires_at > @now`,
+		pgx.NamedArgs{"expires_at": expiresAt, "id": challengeID, "now": now})
+	if err != nil {
+		return mapStoreError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return shared.ErrConflict
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE email_otps SET consumed_at = @now
+WHERE challenge_id = CAST(@challenge_id AS uuid) AND consumed_at IS NULL`,
+		pgx.NamedArgs{"now": now, "challenge_id": challengeID}); err != nil {
+		return mapStoreError(err)
+	}
+	var userID any
+	if otp.UserID != nil {
+		userID = *otp.UserID
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO email_otps (id, email, user_id, purpose, code_hash, expires_at, created_at, request_ip_hash, challenge_id)
+VALUES (CAST(@id AS uuid), CAST(@email AS citext), CAST(@user_id AS uuid), @purpose, @code_hash, @expires_at, @created_at, @request_ip_hash, CAST(@challenge_id AS uuid))`,
+		pgx.NamedArgs{
+			"id":              otp.ID,
+			"email":           otp.Email,
+			"user_id":         userID,
+			"purpose":         string(otp.Purpose),
+			"code_hash":       otp.CodeHash,
+			"expires_at":      otp.ExpiresAt,
+			"created_at":      otp.CreatedAt,
+			"request_ip_hash": otp.RequestIPHash,
+			"challenge_id":    challengeID,
+		}); err != nil {
+		return mapStoreError(err)
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Store) GetEmailOTPByChallengeID(ctx context.Context, challengeID string) (auth.EmailOTP, error) {
 	var otp auth.EmailOTP
 	var purpose string

@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { passwordResetComplete, passwordResetStart } from "../../entities/session/api";
+import type { ChallengeResponse } from "../../shared/api/types";
+import { OtpResendButton } from "../../shared/ui/OtpResendButton";
 import styles from "./Pages.module.css";
 
 export function RecoverPage() {
   const [step, setStep] = useState<"email" | "complete" | "done">("email");
   const [email, setEmail] = useState("");
-  const [challengeId, setChallengeId] = useState("");
+  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [otp, setOtp] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -18,8 +20,8 @@ export function RecoverPage() {
     setPending(true);
     setError("");
     try {
-      const challenge = await passwordResetStart(email);
-      setChallengeId(challenge.challenge_id);
+      const result = await passwordResetStart(email);
+      setChallenge(result);
       setStep("complete");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "再設定に失敗しました");
@@ -30,10 +32,13 @@ export function RecoverPage() {
 
   async function handleComplete(event: FormEvent) {
     event.preventDefault();
+    if (!challenge) {
+      return;
+    }
     setPending(true);
     setError("");
     try {
-      await passwordResetComplete(challengeId, otp, recoveryCode, newPassword);
+      await passwordResetComplete(challenge.challenge_id, otp, recoveryCode, newPassword);
       setStep("done");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "再設定に失敗しました");
@@ -106,6 +111,18 @@ export function RecoverPage() {
           <button type="submit" className={styles.primaryButton} disabled={pending}>
             再設定する
           </button>
+          {challenge ? (
+            <OtpResendButton
+              challengeId={challenge.challenge_id}
+              resendAfter={challenge.resend_after}
+              onResent={(next) => {
+                setChallenge(next);
+                setOtp("");
+                setError("");
+              }}
+              onError={setError}
+            />
+          ) : null}
         </form>
       )}
       <Link to="/login">ログインへ戻る</Link>

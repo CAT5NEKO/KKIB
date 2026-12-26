@@ -94,6 +94,7 @@ type Store interface {
 	CreateChallenge(ctx context.Context, challenge auth.AuthChallenge) error
 	GetChallengeByID(ctx context.Context, id string) (auth.AuthChallenge, error)
 	CreateEmailOTP(ctx context.Context, otp auth.EmailOTP) error
+	ReplaceChallengeOTP(ctx context.Context, challengeID string, otp auth.EmailOTP, expiresAt time.Time, now time.Time) error
 	GetEmailOTPByChallengeID(ctx context.Context, challengeID string) (auth.EmailOTP, error)
 	IncrementOTPAttempts(ctx context.Context, challengeID string, otpID string, now time.Time) (int, error)
 	CompleteLogin(ctx context.Context, params CompleteLoginParams) (auth.Session, error)

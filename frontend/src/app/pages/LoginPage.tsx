@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { loginStart, loginVerify } from "../../entities/session/api";
+import type { ChallengeResponse } from "../../shared/api/types";
+import { OtpResendButton } from "../../shared/ui/OtpResendButton";
 import styles from "./Pages.module.css";
 
 export function LoginPage() {
@@ -9,7 +11,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
-  const [challengeId, setChallengeId] = useState("");
+  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -18,8 +20,8 @@ export function LoginPage() {
     setPending(true);
     setError("");
     try {
-      const challenge = await loginStart(email, password);
-      setChallengeId(challenge.challenge_id);
+      const result = await loginStart(email, password);
+      setChallenge(result);
       setStep("otp");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "ログインに失敗しました");
@@ -30,10 +32,13 @@ export function LoginPage() {
 
   async function handleOtp(event: FormEvent) {
     event.preventDefault();
+    if (!challenge) {
+      return;
+    }
     setPending(true);
     setError("");
     try {
-      await loginVerify(challengeId, otp);
+      await loginVerify(challenge.challenge_id, otp);
       await navigate({ to: "/" });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "認証に失敗しました");
@@ -89,6 +94,18 @@ export function LoginPage() {
           <button type="submit" className={styles.primaryButton} disabled={pending}>
             ログイン
           </button>
+          {challenge ? (
+            <OtpResendButton
+              challengeId={challenge.challenge_id}
+              resendAfter={challenge.resend_after}
+              onResent={(next) => {
+                setChallenge(next);
+                setOtp("");
+                setError("");
+              }}
+              onError={setError}
+            />
+          ) : null}
         </form>
       )}
     </main>

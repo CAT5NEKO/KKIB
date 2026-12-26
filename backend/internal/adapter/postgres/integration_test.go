@@ -414,3 +414,38 @@ func TestAdminFlowWithPostgres(t *testing.T) {
 		t.Fatalf("ListAuditLogs = %d, %v", len(logs), err)
 	}
 }
+
+func TestResendOTPWithPostgres(t *testing.T) {
+	store := setupStore(t)
+	clock := &testClock{now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	mailer := &testMailer{}
+	service := newAuthService(store, clock, mailer)
+	ctx := context.Background()
+	if _, _, err := service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123"); err != nil {
+		t.Fatalf("CreateInitialAdmin: %v", err)
+	}
+	_, jwk := generateKey(t)
+	login, err := service.LoginStart(ctx, authapp.LoginStartInput{Email: "admin@example.com", Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart: %v", err)
+	}
+	firstOTP := mailer.last()
+	clock.now = clock.now.Add(auth.OTPResendCooldown + time.Second)
+	resend, err := service.ResendOTP(ctx, login.ChallengeID)
+	if err != nil {
+		t.Fatalf("ResendOTP: %v", err)
+	}
+	if resend.ChallengeID != login.ChallengeID {
+		t.Fatalf("challenge id = %q", resend.ChallengeID)
+	}
+	secondOTP := mailer.last()
+	if secondOTP == firstOTP {
+		t.Fatal("resend returned same OTP")
+	}
+	if _, err := service.LoginVerify(ctx, login.ChallengeID, firstOTP, "agent", ""); !errors.Is(err, authapp.ErrInvalidOTP) {
+		t.Fatalf("old OTP error = %v", err)
+	}
+	if _, err := service.LoginVerify(ctx, login.ChallengeID, secondOTP, "agent", ""); err != nil {
+		t.Fatalf("new OTP verify: %v", err)
+	}
+}

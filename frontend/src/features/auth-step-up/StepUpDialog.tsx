@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../shared/api/client";
+import type { ChallengeResponse } from "../../shared/api/types";
 import { stepUpStart, stepUpVerify } from "../../entities/session/api";
+import { OtpResendButton } from "../../shared/ui/OtpResendButton";
 import styles from "./StepUpDialog.module.css";
 
 type Props = {
@@ -12,7 +14,7 @@ export function StepUpDialog({ onCancel, onSuccess }: Props) {
   const [step, setStep] = useState<"password" | "otp">("password");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
-  const [challengeId, setChallengeId] = useState("");
+  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -21,8 +23,8 @@ export function StepUpDialog({ onCancel, onSuccess }: Props) {
     setPending(true);
     setError("");
     try {
-      const challenge = await stepUpStart(password);
-      setChallengeId(challenge.challenge_id);
+      const result = await stepUpStart(password);
+      setChallenge(result);
       setStep("otp");
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "再認証に失敗しました");
@@ -33,10 +35,13 @@ export function StepUpDialog({ onCancel, onSuccess }: Props) {
 
   async function handleOtp(event: FormEvent) {
     event.preventDefault();
+    if (!challenge) {
+      return;
+    }
     setPending(true);
     setError("");
     try {
-      await stepUpVerify(challengeId, otp);
+      await stepUpVerify(challenge.challenge_id, otp);
       onSuccess();
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "再認証に失敗しました");
@@ -84,6 +89,18 @@ export function StepUpDialog({ onCancel, onSuccess }: Props) {
               />
             </label>
             {error ? <p className={styles.error}>{error}</p> : null}
+            {challenge ? (
+              <OtpResendButton
+                challengeId={challenge.challenge_id}
+                resendAfter={challenge.resend_after}
+                onResent={(next) => {
+                  setChallenge(next);
+                  setOtp("");
+                  setError("");
+                }}
+                onError={setError}
+              />
+            ) : null}
             <div className={styles.actions}>
               <button type="button" className={styles.secondaryButton} onClick={onCancel}>
                 キャンセル

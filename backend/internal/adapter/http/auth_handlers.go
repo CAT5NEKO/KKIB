@@ -21,6 +21,7 @@ type AuthService interface {
 	Logout(ctx context.Context, sessionID string) error
 	StepUpStart(ctx context.Context, authenticated authapp.Authenticated, password string) (authapp.StepUpStartResult, error)
 	StepUpVerify(ctx context.Context, sessionID string, challengeID string, otp string) (time.Time, error)
+	ResendOTP(ctx context.Context, challengeID string) (authapp.ChallengeResponse, error)
 	ListSessions(ctx context.Context, userID string) ([]auth.Session, error)
 	RevokeUserSession(ctx context.Context, userID string, targetSessionID string) error
 	RevokeOtherSessions(ctx context.Context, userID string, currentSessionID string) error
@@ -120,6 +121,24 @@ func (s *Server) handleLoginVerify(w http.ResponseWriter, r *http.Request) {
 		"user":    userJSON(result.User),
 		"session": sessionJSON(result.Session),
 	})
+}
+
+type resendOTPRequest struct {
+	ChallengeID string `json:"challenge_id"`
+}
+
+func (s *Server) handleResendOTP(w http.ResponseWriter, r *http.Request) {
+	var req resendOTPRequest
+	if err := DecodeStrictJSON(r.Body, &req); err != nil || req.ChallengeID == "" {
+		writeError(w, http.StatusBadRequest, "validation_failed", "入力内容を確認してください", nil)
+		return
+	}
+	result, err := s.auth.ResendOTP(r.Context(), req.ChallengeID)
+	if err != nil {
+		s.writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, challengeJSON(result))
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

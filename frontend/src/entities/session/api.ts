@@ -22,6 +22,14 @@ export async function loginVerify(
   });
 }
 
+export async function resendOTP(challengeId: string): Promise<ChallengeResponse> {
+  return apiFetch<ChallengeResponse>("/api/auth/resend", {
+    method: "POST",
+    authenticated: false,
+    body: { challenge_id: challengeId },
+  });
+}
+
 export async function fetchMe(): Promise<{ user: User; session: Session }> {
   return apiFetch("/api/auth/me");
 }

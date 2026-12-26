@@ -574,6 +574,93 @@ func (s *Service) StepUpVerify(ctx context.Context, sessionID string, challengeI
 	return elevatedTo, nil
 }
 
+func (s *Service) ResendOTP(ctx context.Context, challengeID string) (ChallengeResponse, error) {
+	if challengeID == "" {
+		return ChallengeResponse{}, ErrInvalidChallenge
+	}
+	now := s.clock.Now()
+	challenge, err := s.store.GetChallengeByID(ctx, challengeID)
+	if err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return ChallengeResponse{}, ErrInvalidChallenge
+		}
+		return ChallengeResponse{}, err
+	}
+	if challenge.ConsumedAt != nil || !now.Before(challenge.ExpiresAt) || challenge.Attempts >= auth.OTPMaxAttempts {
+		return ChallengeResponse{}, ErrInvalidChallenge
+	}
+	if err := s.validateResendTarget(ctx, challenge, now); err != nil {
+		return ChallengeResponse{}, err
+	}
+	if err := s.ensureOTPAllowed(ctx, challenge.Email, challenge.Purpose, now); err != nil {
+		return ChallengeResponse{}, err
+	}
+	otp, err := s.tokens.OTP()
+	if err != nil {
+		return ChallengeResponse{}, err
+	}
+	expiresAt := now.Add(auth.OTPExpiry)
+	otpRecord := auth.EmailOTP{
+		ID:          id.NewUUID(),
+		Email:       challenge.Email,
+		UserID:      challenge.UserID,
+		Purpose:     challenge.Purpose,
+		CodeHash:    s.codes.Hash(otp),
+		ExpiresAt:   expiresAt,
+		CreatedAt:   now,
+		ChallengeID: &challenge.ID,
+	}
+	if err := s.store.ReplaceChallengeOTP(ctx, challenge.ID, otpRecord, expiresAt, now); err != nil {
+		if errors.Is(err, shared.ErrConflict) {
+			return ChallengeResponse{}, ErrInvalidChallenge
+		}
+		return ChallengeResponse{}, err
+	}
+	if err := s.mailer.SendOTP(ctx, challenge.Email, challenge.Purpose, otp, expiresAt); err != nil {
+		return ChallengeResponse{}, err
+	}
+	return challengeResponse(challenge.ID), nil
+}
+
+func (s *Service) validateResendTarget(ctx context.Context, challenge auth.AuthChallenge, now time.Time) error {
+	switch challenge.Purpose {
+	case auth.PurposeSignup:
+		if challenge.InviteID == nil {
+			return ErrInvalidChallenge
+		}
+		invite, err := s.store.GetInviteByID(ctx, *challenge.InviteID)
+		if err != nil {
+			if errors.Is(err, shared.ErrNotFound) {
+				return ErrInvalidChallenge
+			}
+			return err
+		}
+		if invite.UsedAt != nil || invite.RevokedAt != nil || !now.Before(invite.ExpiresAt) {
+			return ErrInvalidChallenge
+		}
+	case auth.PurposeLogin, auth.PurposeResetPassword, auth.PurposeReauth:
+		if challenge.UserID == nil {
+			return ErrInvalidChallenge
+		}
+		if challenge.Purpose == auth.PurposeReauth && challenge.SessionID == nil {
+			return ErrInvalidChallenge
+		}
+		user, err := s.store.GetUserByID(ctx, *challenge.UserID)
+		if err != nil {
+			if errors.Is(err, shared.ErrNotFound) {
+				return ErrInvalidChallenge
+			}
+			return err
+		}
+		if !user.Active() {
+			return ErrInvalidChallenge
+		}
+	default:
+		return ErrInvalidChallenge
+	}
+	return nil
+}
+
 func (s *Service) CreateInvite(ctx context.Context, createdBy string, email *string, role auth.Role, expiresAt time.Time) (string, auth.Invite, error) {
 	if !auth.ValidRole(role) {
 		return "", auth.Invite{}, &shared.ValidationError{Field: "role", Rule: "invalid"}

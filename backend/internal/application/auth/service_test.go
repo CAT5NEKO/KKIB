@@ -179,6 +179,26 @@ func (s *fakeStore) CreateEmailOTP(_ context.Context, otp auth.EmailOTP) error {
 	return nil
 }
 
+func (s *fakeStore) ReplaceChallengeOTP(_ context.Context, challengeID string, otp auth.EmailOTP, expiresAt time.Time, now time.Time) error {
+	challenge, ok := s.challenges[challengeID]
+	if !ok || challenge.ConsumedAt != nil || !now.Before(challenge.ExpiresAt) {
+		return shared.ErrConflict
+	}
+	challenge.ExpiresAt = expiresAt
+	challenge.Attempts = 0
+	s.challenges[challengeID] = challenge
+	for id, existing := range s.otps {
+		if existing.ChallengeID != nil && *existing.ChallengeID == challengeID && existing.ConsumedAt == nil {
+			consumedAt := now
+			existing.ConsumedAt = &consumedAt
+			s.otps[id] = existing
+		}
+	}
+	s.otps[otp.ID] = otp
+	s.otpByChallenge[challengeID] = otp.ID
+	return nil
+}
+
 func (s *fakeStore) GetEmailOTPByChallengeID(_ context.Context, challengeID string) (auth.EmailOTP, error) {
 	id, ok := s.otpByChallenge[challengeID]
 	if !ok {
@@ -624,6 +644,63 @@ func TestPasswordResetRevokesSessionsAndConsumesRecoveryCode(t *testing.T) {
 	}
 	if env.mailer.last().purpose != auth.PurposeLogin {
 		t.Fatalf("purpose = %q", env.mailer.last().purpose)
+	}
+}
+
+func TestResendOTPRotatesCodeAndKeepsChallenge(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	admin, _, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	_, jwk := generateTestKey(t)
+	login, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart() error = %v", err)
+	}
+	firstOTP := env.mailer.last().code
+	env.clock.now = env.clock.now.Add(auth.OTPResendCooldown + time.Second)
+	resend, err := env.service.ResendOTP(ctx, login.ChallengeID)
+	if err != nil {
+		t.Fatalf("ResendOTP() error = %v", err)
+	}
+	if resend.ChallengeID != login.ChallengeID {
+		t.Fatalf("challenge id changed: %s != %s", resend.ChallengeID, login.ChallengeID)
+	}
+	secondOTP := env.mailer.last().code
+	if secondOTP == firstOTP {
+		t.Fatal("resend returned same OTP")
+	}
+	if _, err := env.service.LoginVerify(ctx, login.ChallengeID, firstOTP, "agent", "ip"); !errors.Is(err, ErrInvalidOTP) {
+		t.Fatalf("old OTP error = %v, want ErrInvalidOTP", err)
+	}
+	if _, err := env.service.LoginVerify(ctx, login.ChallengeID, secondOTP, "agent", "ip"); err != nil {
+		t.Fatalf("new OTP verify error = %v", err)
+	}
+}
+
+func TestResendOTPRejectsInvalidChallengeAndRateLimit(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	if _, err := env.service.ResendOTP(ctx, ""); !errors.Is(err, ErrInvalidChallenge) {
+		t.Fatalf("empty challenge error = %v, want ErrInvalidChallenge", err)
+	}
+	if _, err := env.service.ResendOTP(ctx, "missing"); !errors.Is(err, ErrInvalidChallenge) {
+		t.Fatalf("missing challenge error = %v, want ErrInvalidChallenge", err)
+	}
+	admin, _, err := env.service.CreateInitialAdmin(ctx, "admin@example.com", "admin password 123")
+	if err != nil {
+		t.Fatalf("CreateInitialAdmin() error = %v", err)
+	}
+	_, jwk := generateTestKey(t)
+	login, err := env.service.LoginStart(ctx, LoginStartInput{Email: admin.Email, Password: "admin password 123", PublicKeyJWK: jwk})
+	if err != nil {
+		t.Fatalf("LoginStart() error = %v", err)
+	}
+	env.store.recentOTPCount = 1
+	if _, err := env.service.ResendOTP(ctx, login.ChallengeID); !errors.Is(err, ErrOTPRateLimited) {
+		t.Fatalf("rate limit error = %v, want ErrOTPRateLimited", err)
 	}
 }
 
