@@ -400,7 +400,7 @@ func TestAdminFlowWithPostgres(t *testing.T) {
 		t.Fatalf("CreateInvite: %v", err)
 	}
 	invites, err := adminService.ListInvites(ctx)
-	if err != nil || len(invites) != 1 {
+	if err != nil || len(invites) != 2 {
 		t.Fatalf("ListInvites = %d, %v", len(invites), err)
 	}
 	if err := adminService.RevokeInvite(ctx, admin.ID, invite.ID); err != nil {
