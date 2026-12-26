@@ -57,13 +57,19 @@ export function AdminManagerPresenter(props: Props) {
             const isSelf = user.id === props.currentUserId;
             return (
               <li key={user.id} className={styles.userRow}>
-                <span className={styles.userEmail}>
-                  {user.email}
-                  {isSelf ? <span className={styles.badge}>自分</span> : null}
-                </span>
-                <span className={styles.badge}>{user.role === "admin" ? "管理者" : "一般"}</span>
-                <span className={styles.badge}>{user.status === "active" ? "有効" : "停止中"}</span>
-                <span className={styles.muted}>{formatDateTime(user.created_at)}</span>
+                <div className={styles.userPrimary}>
+                  <span className={styles.userEmail}>{user.email}</span>
+                  <span className={styles.badges}>
+                    {isSelf ? <span className={styles.badge}>自分</span> : null}
+                    <span className={styles.badge}>
+                      {user.role === "admin" ? "管理者" : "一般"}
+                    </span>
+                    <span className={styles.badge}>
+                      {user.status === "active" ? "有効" : "停止中"}
+                    </span>
+                  </span>
+                </div>
+                <span className={styles.muted}>作成: {formatDateTime(user.created_at)}</span>
                 <span className={styles.userActions}>
                   <button
                     type="button"
@@ -128,20 +134,28 @@ export function AdminManagerPresenter(props: Props) {
             const state = inviteState(invite, props.now);
             return (
               <li key={invite.id} className={styles.inviteRow}>
-                <span>{invite.email || "メール指定なし"}</span>
-                <span className={styles.badge}>{invite.role === "admin" ? "管理者" : "一般"}</span>
-                <span className={styles.badge}>{state}</span>
+                <div className={styles.invitePrimary}>
+                  <span className={styles.inviteEmail}>{invite.email || "メール指定なし"}</span>
+                  <span className={styles.badges}>
+                    <span className={styles.badge}>
+                      {invite.role === "admin" ? "管理者" : "一般"}
+                    </span>
+                    <span className={styles.badge}>{state}</span>
+                  </span>
+                </div>
                 <span className={styles.muted}>期限: {formatDateTime(invite.expires_at)}</span>
-                {state === "有効" ? (
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    disabled={props.pending}
-                    onClick={() => props.onRevokeInvite(invite.id)}
-                  >
-                    失効
-                  </button>
-                ) : null}
+                <div className={styles.rowAction}>
+                  {state === "有効" ? (
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      disabled={props.pending}
+                      onClick={() => props.onRevokeInvite(invite.id)}
+                    >
+                      失効
+                    </button>
+                  ) : null}
+                </div>
               </li>
             );
           })}
@@ -155,9 +169,9 @@ export function AdminManagerPresenter(props: Props) {
           <ul className={styles.auditList}>
             {props.auditLogs.slice(0, 20).map((log) => (
               <li key={log.id} className={styles.auditRow}>
-                <span>{formatDateTime(log.created_at)}</span>
-                <span>{log.action}</span>
-                <span className={styles.muted}>
+                <span className={styles.auditTime}>{formatDateTime(log.created_at)}</span>
+                <span className={styles.auditAction}>{log.action}</span>
+                <span className={styles.auditTarget}>
                   {log.target_type}: {log.target_id.slice(0, 8)}
                 </span>
               </li>
