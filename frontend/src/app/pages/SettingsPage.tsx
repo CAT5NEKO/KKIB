@@ -102,6 +102,10 @@ export function SettingsPage() {
           <div className={styles.panel}>
             <h2 className={styles.subheading}>ログイン中のセッション</h2>
             {error ? <p className={styles.error}>{error}</p> : null}
+            {sessionsQuery.isError ? (
+              <p className={styles.error}>セッションの読み込みに失敗しました。</p>
+            ) : null}
+            {sessionsQuery.isPending ? <p className={styles.muted}>読み込み中</p> : null}
             <ul className={styles.list}>
               {(sessionsQuery.data ?? []).map((session) => (
                 <li key={session.id} className={styles.sessionRow}>

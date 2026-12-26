@@ -21,6 +21,8 @@ const palette = [
 ];
 
 type Props = {
+  loading: boolean;
+  loadError: boolean;
   categories: Category[];
   creating: boolean;
   editingId: string | null;
@@ -106,11 +108,18 @@ export function CategoryManagerPresenter(props: Props) {
     <div className={styles.wrapper}>
       <div className={styles.toolbar}>
         <p className={styles.lead}>カテゴリの追加・編集・アーカイブ・削除ができます。</p>
-        <button type="button" className={styles.primaryButton} onClick={props.onStartCreate}>
+        <button
+          type="button"
+          className={styles.primaryButton}
+          disabled={props.pending || props.loading}
+          onClick={props.onStartCreate}
+        >
           カテゴリを追加
         </button>
       </div>
       {props.error ? <p className={styles.error}>{props.error}</p> : null}
+      {props.loadError ? <p className={styles.error}>カテゴリの読み込みに失敗しました。</p> : null}
+      {props.loading ? <p className={styles.lead}>読み込み中</p> : null}
       {props.creating ? (
         <div className={styles.editor}>
           <CategoryForm

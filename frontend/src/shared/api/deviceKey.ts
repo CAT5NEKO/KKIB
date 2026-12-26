@@ -75,11 +75,22 @@ async function createDeviceKey(): Promise<DeviceKey> {
   return key;
 }
 
+let pendingDeviceKey: Promise<DeviceKey> | undefined;
+
 export async function getOrCreateDeviceKey(): Promise<DeviceKey> {
-  return (await readStoredKey()) ?? (await createDeviceKey());
+  if (!pendingDeviceKey) {
+    pendingDeviceKey = (async () => (await readStoredKey()) ?? (await createDeviceKey()))().catch(
+      (error) => {
+        pendingDeviceKey = undefined;
+        throw error;
+      },
+    );
+  }
+  return pendingDeviceKey;
 }
 
 export async function clearDeviceKey(): Promise<void> {
+  pendingDeviceKey = undefined;
   const database = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {

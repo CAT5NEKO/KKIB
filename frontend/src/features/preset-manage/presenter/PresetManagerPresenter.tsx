@@ -5,6 +5,8 @@ import type { PresetDraft } from "../container/PresetManager";
 import styles from "./PresetManager.module.css";
 
 type Props = {
+  loading: boolean;
+  loadError: boolean;
   presets: Preset[];
   categories: Category[];
   creating: boolean;
@@ -101,11 +103,20 @@ export function PresetManagerPresenter(props: Props) {
     <div className={styles.wrapper}>
       <div className={styles.toolbar}>
         <p className={styles.lead}>よく使うタイトルを登録し、支出追加時に呼び出せます。</p>
-        <button type="button" className={styles.primaryButton} onClick={props.onStartCreate}>
+        <button
+          type="button"
+          className={styles.primaryButton}
+          disabled={props.pending || props.loading}
+          onClick={props.onStartCreate}
+        >
           プリセットを追加
         </button>
       </div>
       {props.error ? <p className={styles.error}>{props.error}</p> : null}
+      {props.loadError ? (
+        <p className={styles.error}>プリセットの読み込みに失敗しました。</p>
+      ) : null}
+      {props.loading ? <p className={styles.lead}>読み込み中</p> : null}
       {props.creating ? (
         <div className={styles.editor}>
           <PresetForm

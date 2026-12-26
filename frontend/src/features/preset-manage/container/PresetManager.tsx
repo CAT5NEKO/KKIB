@@ -108,6 +108,8 @@ export function PresetManager() {
 
   return (
     <PresetManagerPresenter
+      loading={presetsQuery.isPending || categoriesQuery.isPending}
+      loadError={presetsQuery.isError || categoriesQuery.isError}
       presets={presetsQuery.data ?? []}
       categories={categoriesQuery.data ?? []}
       creating={creating}

@@ -134,7 +134,12 @@ export function EntryFormPresenter(props: Props) {
           {props.error ? <p className={styles.error}>{props.error}</p> : null}
           <div className={styles.actions}>
             {props.isEditing ? (
-              <button type="button" className={styles.deleteButton} onClick={props.onDelete}>
+              <button
+                type="button"
+                className={styles.deleteButton}
+                disabled={props.pending}
+                onClick={props.onDelete}
+              >
                 削除
               </button>
             ) : null}

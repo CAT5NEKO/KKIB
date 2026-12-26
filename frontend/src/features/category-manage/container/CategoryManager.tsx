@@ -113,6 +113,8 @@ export function CategoryManager() {
 
   return (
     <CategoryManagerPresenter
+      loading={categoriesQuery.isPending}
+      loadError={categoriesQuery.isError}
       categories={categoriesQuery.data ?? []}
       creating={creating}
       editingId={editingId}
@@ -125,7 +127,11 @@ export function CategoryManager() {
       onCancel={cancelEdit}
       onSubmit={handleSubmit}
       onArchive={(item) => archiveMutation.mutate(item)}
-      onDelete={(item) => deleteMutation.mutate(item.id)}
+      onDelete={(item) => {
+        if (window.confirm(`${item.name}を削除しますか？`)) {
+          deleteMutation.mutate(item.id);
+        }
+      }}
     />
   );
 }

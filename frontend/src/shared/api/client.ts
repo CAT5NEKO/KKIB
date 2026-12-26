@@ -51,6 +51,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     }
   }
   if (!response.ok) {
+    if (response.status === 401 && authenticated) {
+      window.dispatchEvent(new Event("kkib:unauthorized"));
+    }
     const errorPayload = payload as { error?: { code?: string; message?: string } } | undefined;
     throw new ApiError(
       response.status,

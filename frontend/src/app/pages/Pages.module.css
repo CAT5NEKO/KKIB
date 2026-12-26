@@ -610,3 +610,21 @@
     background: var(--color-surface-muted);
   }
 }
+
+.skeletonLine,
+.skeletonBlock {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.skeletonLine {
+  height: 14px;
+  width: 60%;
+  margin-bottom: var(--space-3);
+}
+
+.skeletonBlock {
+  height: 140px;
+  width: 100%;
+  margin-bottom: var(--space-3);
+}

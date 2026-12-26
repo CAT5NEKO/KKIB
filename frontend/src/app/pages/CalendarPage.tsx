@@ -63,6 +63,8 @@ export function CalendarPage() {
     queryKey: ["categories"],
     queryFn: () => listCategories(true),
   });
+  const isLoading = entriesQuery.isPending || categoriesQuery.isPending;
+  const hasError = entriesQuery.isError || categoriesQuery.isError;
   const entriesByDate = new Map<string, Entry[]>();
   for (const item of entriesQuery.data ?? []) {
     const list = entriesByDate.get(item.spent_on) ?? [];
@@ -122,121 +124,138 @@ export function CalendarPage() {
           </button>
         </div>
       </div>
-      <div className={styles.calendarGrid}>
-        {weekDays.map((day) => (
-          <div key={day} className={styles.weekDay}>
-            {day}
-          </div>
-        ))}
-        {cells.map((date, index) => {
-          if (!date) {
-            return <div key={`empty-${index}`} className={styles.calendarCellEmpty} />;
-          }
-          const dayEntries = entriesByDate.get(date) ?? [];
-          const total = dayEntries
-            .filter((item) => !item.effective_excluded)
-            .reduce((sum, item) => sum + item.amount, 0);
-          const selected = date === selectedDate;
-          return (
-            <button
-              key={date}
-              type="button"
-              aria-label={dayLabel(date)}
-              aria-pressed={selected}
-              className={selected ? styles.calendarCellSelected : styles.calendarCell}
-              onClick={() => setSelectedDate(date)}
-            >
-              <span className={styles.dayNumber}>{Number(date.slice(-2))}</span>
-              {dayEntries.length > 0 ? (
-                <span className={styles.dayTotal}>{formatYen(total)}</span>
-              ) : null}
-              {dayEntries.length > 0 ? (
-                <span className={styles.cellEntries}>
-                  {dayEntries.slice(0, 2).map((item) => (
-                    <span
-                      key={item.id}
-                      className={item.effective_excluded ? styles.excludedEntry : undefined}
-                    >
-                      <span>{item.title}</span>
-                      <span>{formatYen(item.amount)}</span>
-                    </span>
-                  ))}
-                  {dayEntries.length > 2 ? (
-                    <span className={styles.moreText}>他{dayEntries.length - 2}件</span>
-                  ) : null}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-      <div className={styles.dayPanel}>
-        <div className={styles.headerRow}>
-          <h2 className={styles.subheading}>
-            {dayLabel(selectedDate)}の記録
-            {selectedEntries.length > 0 ? `（${formatYen(selectedTotal)}）` : ""}
-          </h2>
-          {activeCategories.length > 0 ? (
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={() => {
-                setEditingEntry(null);
-                setFormOpen(true);
-              }}
-            >
-              この日に追加
-            </button>
-          ) : null}
+      {isLoading ? (
+        <div className={styles.panel} aria-busy="true">
+          <span className={styles.srOnly}>読み込み中</span>
+          <div className={styles.skeletonLine} />
+          <div className={styles.skeletonBlock} />
+          <div className={styles.skeletonLine} />
         </div>
-        {selectedEntries.length === 0 ? (
-          <p className={styles.placeholder}>この日の記録はありません</p>
-        ) : (
-          <ul className={styles.dayEntryList}>
-            {selectedEntries.map((item) => {
-              const category = categoriesById.get(item.category_id);
+      ) : hasError ? (
+        <div className={styles.panel} role="alert">
+          <p className={styles.error}>カレンダーの読み込みに失敗しました。</p>
+        </div>
+      ) : (
+        <>
+          <div className={styles.calendarGrid}>
+            {weekDays.map((day) => (
+              <div key={day} className={styles.weekDay}>
+                {day}
+              </div>
+            ))}
+            {cells.map((date, index) => {
+              if (!date) {
+                return <div key={`empty-${index}`} className={styles.calendarCellEmpty} />;
+              }
+              const dayEntries = entriesByDate.get(date) ?? [];
+              const total = dayEntries
+                .filter((item) => !item.effective_excluded)
+                .reduce((sum, item) => sum + item.amount, 0);
+              const selected = date === selectedDate;
               return (
-                <li key={item.id} className={styles.dayEntryRow}>
-                  <span className={styles.recentBody}>
-                    <span className={styles.recentTitle}>{item.title}</span>
-                    {category ? (
-                      <span className={styles.recentMeta}>
-                        <CategoryDot color={category.color} />
-                        {category.name}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
-                  <span className={styles.recentBadgeSlot}>
-                    {item.effective_excluded ? <span className={styles.badge}>除外</span> : null}
-                  </span>
-                  <button
-                    type="button"
-                    className={`${styles.secondaryButton} ${styles.rowActionButton}`}
-                    onClick={() => {
-                      setEditingEntry(item);
-                      setFormOpen(true);
-                    }}
-                  >
-                    編集
-                  </button>
-                </li>
+                <button
+                  key={date}
+                  type="button"
+                  aria-label={dayLabel(date)}
+                  aria-pressed={selected}
+                  className={selected ? styles.calendarCellSelected : styles.calendarCell}
+                  onClick={() => setSelectedDate(date)}
+                >
+                  <span className={styles.dayNumber}>{Number(date.slice(-2))}</span>
+                  {dayEntries.length > 0 ? (
+                    <span className={styles.dayTotal}>{formatYen(total)}</span>
+                  ) : null}
+                  {dayEntries.length > 0 ? (
+                    <span className={styles.cellEntries}>
+                      {dayEntries.slice(0, 2).map((item) => (
+                        <span
+                          key={item.id}
+                          className={item.effective_excluded ? styles.excludedEntry : undefined}
+                        >
+                          <span>{item.title}</span>
+                          <span>{formatYen(item.amount)}</span>
+                        </span>
+                      ))}
+                      {dayEntries.length > 2 ? (
+                        <span className={styles.moreText}>他{dayEntries.length - 2}件</span>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </button>
               );
             })}
-          </ul>
-        )}
-      </div>
-      {formOpen && (editingEntry || activeCategories.length > 0) ? (
-        <EntryFormContainer
-          categories={editingEntry ? allCategories : activeCategories}
-          initialDate={selectedDate}
-          entryToEdit={editingEntry ?? undefined}
-          onClose={() => {
-            setFormOpen(false);
-            setEditingEntry(null);
-          }}
-        />
-      ) : null}
+          </div>
+          <div className={styles.dayPanel}>
+            <div className={styles.headerRow}>
+              <h2 className={styles.subheading}>
+                {dayLabel(selectedDate)}の記録
+                {selectedEntries.length > 0 ? `（${formatYen(selectedTotal)}）` : ""}
+              </h2>
+              {activeCategories.length > 0 ? (
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    setEditingEntry(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  この日に追加
+                </button>
+              ) : null}
+            </div>
+            {selectedEntries.length === 0 ? (
+              <p className={styles.placeholder}>この日の記録はありません</p>
+            ) : (
+              <ul className={styles.dayEntryList}>
+                {selectedEntries.map((item) => {
+                  const category = categoriesById.get(item.category_id);
+                  return (
+                    <li key={item.id} className={styles.dayEntryRow}>
+                      <span className={styles.recentBody}>
+                        <span className={styles.recentTitle}>{item.title}</span>
+                        {category ? (
+                          <span className={styles.recentMeta}>
+                            <CategoryDot color={category.color} />
+                            {category.name}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className={styles.recentAmount}>{formatYen(item.amount)}</span>
+                      <span className={styles.recentBadgeSlot}>
+                        {item.effective_excluded ? (
+                          <span className={styles.badge}>除外</span>
+                        ) : null}
+                      </span>
+                      <button
+                        type="button"
+                        className={`${styles.secondaryButton} ${styles.rowActionButton}`}
+                        onClick={() => {
+                          setEditingEntry(item);
+                          setFormOpen(true);
+                        }}
+                      >
+                        編集
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {formOpen && (editingEntry || activeCategories.length > 0) ? (
+            <EntryFormContainer
+              categories={editingEntry ? allCategories : activeCategories}
+              initialDate={selectedDate}
+              entryToEdit={editingEntry ?? undefined}
+              onClose={() => {
+                setFormOpen(false);
+                setEditingEntry(null);
+              }}
+            />
+          ) : null}
+        </>
+      )}
     </section>
   );
 }
